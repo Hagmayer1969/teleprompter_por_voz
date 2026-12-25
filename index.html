@@ -4,7 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark">
-<link rel="icon" href="data:,">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#0b0e13">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Teleprompter">
 <title>Teleprompter por voz</title>
 <script src="https://cdn.jsdelivr.net/npm/vosk-browser@0.0.5/dist/vosk.js"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -267,9 +274,22 @@
   .results-actions{display:flex;flex-wrap:wrap;gap:12px;margin-top:22px}
   .results-actions .btn{flex:1;min-width:200px}
   .btn.amber{background:var(--amber);border-color:var(--amber);color:var(--amber-ink)}
+  .install-card{border:2px solid var(--amber);background:#1d1808;border-radius:var(--radius);padding:16px 18px;margin:22px 0 0}
+  .install-card h2{font-size:17px;margin:0 0 6px;color:#ffe9bd}
+  .install-card p{color:var(--muted);font-size:15px;line-height:1.55;margin:0}
+  .install-card .btn{width:100%;margin-top:12px}
+  .update-banner{position:fixed;left:12px;right:12px;bottom:calc(12px + var(--bottom-pad));z-index:60;
+    background:var(--panel-2);border:1px solid var(--amber);border-radius:var(--radius);
+    padding:14px 16px;display:flex;gap:12px;align-items:center;box-shadow:0 10px 30px rgba(0,0,0,.55)}
+  .update-banner p{margin:0;flex:1;font-size:15px;line-height:1.45}
+  .update-banner .btn{flex:none;min-height:44px;padding:0 18px}
 </style>
 </head>
 <body>
+<div class="update-banner" id="updateBanner" hidden role="alert">
+  <p><strong>Nova versão disponível.</strong> Recarregue para usar a mais recente — seu roteiro continua salvo.</p>
+  <button class="btn amber" id="updateBtn" type="button">Recarregar</button>
+</div>
 
 <!-- ============ TELA 1: ROTEIRO ============ -->
 <main class="edit-wrap" id="editScreen">
@@ -277,7 +297,7 @@
   <p class="sub">Cole o roteiro, prepare a câmera e grave uma vez só: saem dois arquivos,
     o <strong>horizontal</strong> para o YouTube e o <strong>vertical</strong> para Reels e Shorts.
     Sem ajustar velocidade — pausou, o texto espera; acelerou, ele acompanha.</p>
-  <p class="sub" style="margin-top:-8px"><strong>v2.4 — voz no aparelho com gramática do roteiro, câmera vigiada e avanço confiante, para o destaque andar junto com a fala</strong> (Vosk em português, sem disputar o microfone). O teste só de voz continua usando o reconhecimento do Chrome.</p>
+  <p class="sub" style="margin-top:-8px"><strong>v2.5 — PWA instalável: ícone na tela inicial, tela cheia e uso offline depois da primeira visita</strong> (voz no aparelho com gramática do roteiro, câmera vigiada e avanço confiante). O teste só de voz continua usando o reconhecimento do Chrome.</p>
 
   <div class="voice-banner" id="voiceBanner" hidden role="alert">
     <strong id="voiceBannerTitle">A voz não funciona aqui dentro</strong>
@@ -347,6 +367,16 @@
       alimentado pelo mesmo áudio do vídeo — sem disputar o microfone com a gravação e sem enviar sua voz para servidor.
       Baixe uma vez no Wi-Fi; depois fica guardado neste aparelho.</p>
   </div>
+
+  <section class="install-card" id="installCard" hidden aria-labelledby="installTitulo">
+    <h2 id="installTitulo">Instalar como aplicativo</h2>
+    <p id="installText">Instale para abrir pelo ícone na tela inicial, em tela cheia e
+      funcionar offline depois da primeira visita (o modelo de voz continua guardado no aparelho).</p>
+    <button class="btn primary" id="installBtn" type="button" hidden>Instalar aplicativo</button>
+    <p id="installHint" style="margin-top:10px">Se o botão não aparecer: no Chrome, toque no menu
+      <strong style="color:var(--text)">⋮</strong> e escolha <strong style="color:var(--text)">Instalar aplicativo</strong>
+      (ou <strong style="color:var(--text)">Adicionar à tela inicial</strong>).</p>
+  </section>
 
   <ol class="steps">
     <li><span class="n">1</span><span><strong>Celular deitado</strong> (paisagem), apoiado na altura dos olhos, perto da lente.</span></li>
@@ -845,7 +875,7 @@ function renderCompat(){
   var items = [
     { ok:hasCam, title:"Câmera e microfone",
       note:hasCam ? "O navegador pede permissão ao preparar." : "Indisponível aqui. Abra no Chrome do Android, com HTTPS." },
-    { ok:!!window.Vosk, title:"Voz no aparelho durante a gravação (v2.4)",
+    { ok:!!window.Vosk, title:"Voz no aparelho durante a gravação",
       note:window.Vosk ? "Vosk em português ouve o mesmo áudio da gravação, restrito às palavras do seu roteiro para responder mais rápido. Modelo de 32 MB baixado uma vez." : "Biblioteca de voz não carregou (sem internet?): recarregue a página. Sem ela, avance tocando nas palavras." },
     { ok:!!SpeechRecognitionCtor, title:"Teste só de voz (Chrome)",
       note:SpeechRecognitionCtor ? "Comparação sem gravar. Exige internet e Chrome fora de aplicativo." : "Sem suporte aqui: o teste só de voz pede o Chrome do Android." },
@@ -853,6 +883,10 @@ function renderCompat(){
       note:(window.MediaRecorder && hasCanvasStream)
         ? "Este navegador grava em " + (mime.indexOf("mp4")>-1 ? "MP4" : "WebM") + "."
         : "Gravação não suportada neste navegador." },
+    { ok:("serviceWorker" in navigator), title:"Aplicativo instalável e offline (v2.5)",
+      note:("serviceWorker" in navigator)
+        ? (isStandaloneApp() ? "Rodando como aplicativo instalado." : "Dá para instalar pelo botão abaixo ou pelo menu do Chrome; depois da primeira visita abre offline.")
+        : "Este navegador não instala aplicativo nem guarda a página offline." },
     { ok:("wakeLock" in navigator), title:"Tela acesa durante a gravação",
       note:("wakeLock" in navigator) ? "A tela não apaga no meio do vídeo." : "Sem trava de tela: aumente o tempo de tela do aparelho." }
   ];
@@ -1972,6 +2006,81 @@ window.addEventListener("beforeunload", function(){
   state.urls.forEach(function(u){ URL.revokeObjectURL(u); });
   if(state.stream) state.stream.getTracks().forEach(function(t){ t.stop(); });
 });
+
+/* ================= PWA instalável — v2.5 ================= */
+function isStandaloneApp(){
+  try{
+    return window.matchMedia("(display-mode: standalone)").matches ||
+           window.matchMedia("(display-mode: fullscreen)").matches ||
+           window.matchMedia("(display-mode: minimal-ui)").matches ||
+           window.navigator.standalone === true;
+  }catch(e){ return false; }
+}
+var deferredInstallPrompt = null;
+function refreshInstallCard(){
+  var card = $("installCard"), btn = $("installBtn"), hint = $("installHint");
+  if(!card) return;
+  if(isStandaloneApp()){ card.hidden = true; return; } /* já é aplicativo */
+  card.hidden = false;
+  if(btn) btn.hidden = !deferredInstallPrompt;
+  if(hint) hint.hidden = !!deferredInstallPrompt;
+}
+window.addEventListener("beforeinstallprompt", function(e){
+  e.preventDefault();
+  deferredInstallPrompt = e;
+  refreshInstallCard();
+});
+window.addEventListener("appinstalled", function(){
+  deferredInstallPrompt = null;
+  refreshInstallCard();
+});
+(function(){
+  var btn = $("installBtn");
+  if(btn) btn.addEventListener("click", function(){
+    if(!deferredInstallPrompt) return;
+    var promptEvent = deferredInstallPrompt;
+    deferredInstallPrompt = null;
+    promptEvent.prompt();
+    if(promptEvent.userChoice) promptEvent.userChoice.then(refreshInstallCard);
+    refreshInstallCard();
+  });
+})();
+function showUpdateBanner(waitingWorker){
+  var banner = $("updateBanner"), btn = $("updateBtn");
+  if(!banner || !btn) return;
+  banner.hidden = false;
+  btn.onclick = function(){
+    banner.hidden = true;
+    if(waitingWorker) waitingWorker.postMessage({ type:"SKIP_WAITING" });
+    else window.location.reload();
+  };
+}
+function registerServiceWorker(){
+  if(!("serviceWorker" in navigator)) return;
+  if(window.location.protocol !== "https:" &&
+     window.location.hostname !== "localhost" &&
+     window.location.hostname !== "127.0.0.1") return;
+  var reloading = false;
+  navigator.serviceWorker.addEventListener("controllerchange", function(){
+    if(reloading) return;
+    reloading = true;
+    window.location.reload();
+  });
+  navigator.serviceWorker.register("sw.js", { scope:"./" }).then(function(reg){
+    if(reg.waiting && navigator.serviceWorker.controller) showUpdateBanner(reg.waiting);
+    reg.addEventListener("updatefound", function(){
+      var novo = reg.installing;
+      if(!novo) return;
+      novo.addEventListener("statechange", function(){
+        if(novo.state === "installed" && navigator.serviceWorker.controller){
+          showUpdateBanner(reg.waiting || novo);
+        }
+      });
+    });
+  }).catch(function(){ /* sem service worker, a página segue funcionando online */ });
+}
+refreshInstallCard();
+registerServiceWorker();
 
 initEditScreen();
 setVoiceStatus("", "Voz parada");

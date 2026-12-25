@@ -2,7 +2,7 @@
 
 Protótipo web de teleprompter que rola o roteiro conforme você fala, sem precisar ajustar velocidade, e grava o vídeo em dois formatos ao mesmo tempo: horizontal (1280×720) e vertical (720×1280).
 
-**v2.4 — voz no aparelho com gramática do roteiro, câmera vigiada e avanço confiante, para o destaque andar junto com a fala.**
+**v2.5 — PWA instalável: ícone na tela inicial, tela cheia e uso offline depois da primeira visita.** Protótipo provado no Poco X5 em 25/12/2026: voz acompanhando o texto durante a gravação, câmera ativa e os dois arquivos com imagem e som.
 
 Evolução pelo teste real no Poco X5 (25/12/2026): na v2.3 a câmera ficou ativa gravando e a voz acompanhou no ritmo, mas **ainda com delay** — e o print provou onde: o parcial já dizia "acompanha" com o destaque ainda em "e", 5 palavras atrás, com parcial de ~5 ms. O atraso era da lógica de avanço conservadora (palavra distintiva sozinha num parcial era barrada pela guarda de salto), não do modelo. A v2.4 faz **casamento confiante**: como a gramática restrita só devolve palavras do roteiro, palavra distintiva sozinha avança até a ocorrência mais próxima, sequência casada avança até a palavra mais adiante sustentada por ela sem teto pequeno por parcial, palavra comum só avança isolada se for a atual (na sequência, avança junto) e `[unk]` de improviso não arrasta. O destaque fica na palavra seguinte à última confirmada — 1 palavra de antecipação visual, e pausa continua parando o texto. Ganho adaptativo recuado para pico ~70%/teto 3x (o alvo anterior levou o pico a 100%, clip), diagnóstico de palco mais discreto e com **destaque × ouvido** quando divergem, para provar onde está qualquer atraso restante. Antes disso: na v2 o reconhecedor era criado sem declarar a taxa de amostragem do aparelho e nenhum parcial chegava (0 palavras); a v2.1 corrigiu a taxa e trouxe o medidor de áudio — o texto passou a andar gravando, mas com **delay grande** e avanço frágil, com parciais dominados por palavras comuns soltas. A v2.2 atacou a latência: **gramática restrita ao roteiro** (janela deslizante de vocabulário das próximas ~90 palavras, recriada conforme a leitura avança), buffer de áudio menor (2048), **ganho adaptativo** só para o reconhecedor (o pico observado era 30%, baixo para o modelo; o áudio gravado não muda) e casamento mais ágil — e a voz **acompanhou o texto gravando**. Mas a **câmera ficou preta** durante a gravação. A v2.3 corrige o preview: `play()` explícito ao preparar e ao gravar (antes era só o `autoplay`, sem ninguém religar), desenho dos dois canvas limitado a 30 fps (antes era todo `requestAnimationFrame` — até 240 `drawImage` de 1080p por segundo numa tela de 120 Hz, disputando CPU com Vosk e dois encoders), fim do `backdrop-filter: blur` sobre o vídeo, **diagnóstico de câmera no palco** (resolução, estado e fps) e aviso em português se a imagem ficar preta ou congelada por mais de ~2 s gravando, com tentativa automática de religar o preview.
 
@@ -12,13 +12,29 @@ Teste real no Poco X5 (25/12/2026): no modo "Testar só a voz" o texto andou com
 
 Na v2, durante a gravação quem ouve é o **Vosk** rodando no próprio aparelho (WebAssembly), alimentado pelo **mesmo stream de áudio da gravação** — um único microfone, sem disputa e sem enviar sua voz para servidor. O modo "Testar só a voz" continua usando o reconhecimento do Chrome, como comparação.
 
+## Instalar como aplicativo (PWA)
+
+Mesmo código da página, sem Play Store e sem APK: instala pelo Chrome e vira um aplicativo com ícone na tela inicial, tela cheia e funcionamento offline depois da primeira visita. Atualizações chegam sozinhas — online, a página sempre busca a versão nova; se houver uma nova esperando, aparece o aviso "Nova versão disponível" com botão de recarregar.
+
+1. Abra no **Chrome do Android**: https://hagmayer1969.github.io/teleprompter_por_voz/
+2. Toque em **"Instalar aplicativo"** na página. Se o botão não aparecer, toque no menu **⋮** do Chrome e escolha **Instalar aplicativo** (ou **Adicionar à tela inicial**).
+3. Abra pelo ícone **Teleprompter** na tela inicial. Na primeira vez, baixe a voz no aparelho (32 MB, no Wi-Fi); depois disso abre e grava **offline** — roteiro, modelo de voz e página ficam guardados no aparelho.
+4. Para desinstalar, segure o ícone e desinstale como qualquer aplicativo.
+
 ## Como usar
 
-1. Abra a página no **Chrome do Android**: https://hagmayer1969.github.io/teleprompter_por_voz/
+1. Abra a página (ou o aplicativo instalado) no **Chrome do Android**: https://hagmayer1969.github.io/teleprompter_por_voz/
 2. Na primeira vez, toque em **"Baixar voz no aparelho"** (modelo em português de 32 MB, de preferência no Wi-Fi). Ele fica guardado no aparelho; nas próximas vezes carrega direto.
 3. Cole o roteiro, ajuste o tamanho da letra e a transparência do fundo.
 4. Prepare a câmera, fale olhando para a lente e grave. O texto fica sobre a imagem, perto da lente, com a palavra atual destacada. Se improvisar e o texto se perder, toque na palavra onde você está.
 5. Ao parar, baixe os dois arquivos: horizontal e vertical, com o mesmo áudio.
+
+## Limites honestos do PWA
+
+- **iPhone/Safari:** dá para adicionar à tela inicial, mas o Safari tem restrições históricas de câmera/microfone em página instalada e não tem o reconhecimento do Chrome; o caminho provado é o Chrome do Android.
+- **Armazenamento:** o sistema pode limpar os dados do site/aplicativo se o aparelho ficar sem espaço — aí o modelo de voz de 32 MB precisa ser baixado de novo e o roteiro salvo se perde. Guarde o roteiro também em outro lugar.
+- **Não é Play Store:** sem loja, sem avaliação pública e sem atualização automática pela loja; em troca, atualização é instantânea e não há revisão nem taxa.
+- **Quando um aplicativo nativo faria sentido:** publicar na Play Store, acesso mais profundo à câmera (qualidade/estabilização), gravação com a tela apagada ou em segundo plano, e distribuição para quem não instala pelo navegador. Para uso próprio, o PWA entrega o mesmo resultado com muito menos custo de manutenção.
 
 ## Limites honestos
 
@@ -41,4 +57,5 @@ Na v2, durante a gravação quem ouve é o **Vosk** rodando no próprio aparelho
 
 ```bash
 node tests/match-logic.test.js
+node tests/pwa.test.js
 ```
