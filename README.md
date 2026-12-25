@@ -2,6 +2,8 @@
 
 Protótipo web de teleprompter que rola o roteiro conforme você fala, sem precisar ajustar velocidade, e grava o vídeo em dois formatos ao mesmo tempo: horizontal (1280×720) e vertical (720×1280).
 
+**v2.6 — tela de aplicativo: abre direto no palco e o texto é móvel.** Feedback do teste real: salvar o link e abrir caía numa "página" de edição, e o texto fixo no topo dava nítida impressão de leitura. Agora o aplicativo abre direto na tela de gravação (câmera em tela cheia, texto sobreposto, câmera preparada automaticamente quando já há roteiro salvo; na primeira visita o painel de edição abre sobre o palco já com o exemplo). Roteiro e ajustes viraram um painel por cima do palco, com "Voltar ao palco" — abrir o painel não desliga câmera nem voz. O **bloco de texto é arrastável com o dedo** para qualquer posição (perto da lente, lados, centro), inclusive durante a gravação, com a posição salva no aparelho; toque curto numa palavra continua reposicionando a leitura (arrasto só depois de 10 px). Presets rápidos (lente/centro/esquerda/direita — os lados estreitam o bloco para encostar de verdade) e largura do bloco ajustável. Diagnóstico recolhido por padrão, atrás do botão "Diagnóstico".
+
 **v2.5 — PWA instalável: ícone na tela inicial, tela cheia e uso offline depois da primeira visita.** Protótipo provado no Poco X5 em 25/12/2026: voz acompanhando o texto durante a gravação, câmera ativa e os dois arquivos com imagem e som.
 
 Evolução pelo teste real no Poco X5 (25/12/2026): na v2.3 a câmera ficou ativa gravando e a voz acompanhou no ritmo, mas **ainda com delay** — e o print provou onde: o parcial já dizia "acompanha" com o destaque ainda em "e", 5 palavras atrás, com parcial de ~5 ms. O atraso era da lógica de avanço conservadora (palavra distintiva sozinha num parcial era barrada pela guarda de salto), não do modelo. A v2.4 faz **casamento confiante**: como a gramática restrita só devolve palavras do roteiro, palavra distintiva sozinha avança até a ocorrência mais próxima, sequência casada avança até a palavra mais adiante sustentada por ela sem teto pequeno por parcial, palavra comum só avança isolada se for a atual (na sequência, avança junto) e `[unk]` de improviso não arrasta. O destaque fica na palavra seguinte à última confirmada — 1 palavra de antecipação visual, e pausa continua parando o texto. Ganho adaptativo recuado para pico ~70%/teto 3x (o alvo anterior levou o pico a 100%, clip), diagnóstico de palco mais discreto e com **destaque × ouvido** quando divergem, para provar onde está qualquer atraso restante. Antes disso: na v2 o reconhecedor era criado sem declarar a taxa de amostragem do aparelho e nenhum parcial chegava (0 palavras); a v2.1 corrigiu a taxa e trouxe o medidor de áudio — o texto passou a andar gravando, mas com **delay grande** e avanço frágil, com parciais dominados por palavras comuns soltas. A v2.2 atacou a latência: **gramática restrita ao roteiro** (janela deslizante de vocabulário das próximas ~90 palavras, recriada conforme a leitura avança), buffer de áudio menor (2048), **ganho adaptativo** só para o reconhecedor (o pico observado era 30%, baixo para o modelo; o áudio gravado não muda) e casamento mais ágil — e a voz **acompanhou o texto gravando**. Mas a **câmera ficou preta** durante a gravação. A v2.3 corrige o preview: `play()` explícito ao preparar e ao gravar (antes era só o `autoplay`, sem ninguém religar), desenho dos dois canvas limitado a 30 fps (antes era todo `requestAnimationFrame` — até 240 `drawImage` de 1080p por segundo numa tela de 120 Hz, disputando CPU com Vosk e dois encoders), fim do `backdrop-filter: blur` sobre o vídeo, **diagnóstico de câmera no palco** (resolução, estado e fps) e aviso em português se a imagem ficar preta ou congelada por mais de ~2 s gravando, com tentativa automática de religar o preview.
@@ -23,10 +25,10 @@ Mesmo código da página, sem Play Store e sem APK: instala pelo Chrome e vira u
 
 ## Como usar
 
-1. Abra a página (ou o aplicativo instalado) no **Chrome do Android**: https://hagmayer1969.github.io/teleprompter_por_voz/
-2. Na primeira vez, toque em **"Baixar voz no aparelho"** (modelo em português de 32 MB, de preferência no Wi-Fi). Ele fica guardado no aparelho; nas próximas vezes carrega direto.
-3. Cole o roteiro, ajuste o tamanho da letra e a transparência do fundo.
-4. Prepare a câmera, fale olhando para a lente e grave. O texto fica sobre a imagem, perto da lente, com a palavra atual destacada. Se improvisar e o texto se perder, toque na palavra onde você está.
+1. Abra pelo ícone (ou no **Chrome do Android**: https://hagmayer1969.github.io/teleprompter_por_voz/). Com roteiro salvo, cai **direto na tela de gravação**, com a câmera preparada — a permissão de câmera/microfone continua sendo sua, no aviso do navegador. Na primeira vez, o painel de roteiro abre sobre a tela já com um exemplo.
+2. Na primeira vez, no painel, toque em **"Baixar voz no aparelho"** (modelo em português de 32 MB, de preferência no Wi-Fi). Ele fica guardado no aparelho; nas próximas vezes carrega direto.
+3. Cole o roteiro no painel (**Roteiro**/**Ajustes** sobre a tela de gravação), ajuste letra, transparência e largura, e toque em **"Voltar ao palco"**.
+4. **Arraste o bloco de texto** para onde não pareça leitura — perto da lente costuma funcionar melhor. A posição fica salva. Fale olhando para a lente e grave; a palavra atual fica destacada. Se improvisar e o texto se perder, toque na palavra onde você está.
 5. Ao parar, baixe os dois arquivos: horizontal e vertical, com o mesmo áudio.
 
 ## Limites honestos do PWA
@@ -58,4 +60,5 @@ Mesmo código da página, sem Play Store e sem APK: instala pelo Chrome e vira u
 ```bash
 node tests/match-logic.test.js
 node tests/pwa.test.js
+node tests/app-shell.test.js
 ```

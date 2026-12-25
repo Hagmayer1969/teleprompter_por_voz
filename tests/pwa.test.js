@@ -51,10 +51,10 @@ test("PNGs gerados têm assinatura e dimensões certas", () => {
   }
 });
 
-test("página liga manifest, tema e marcador v2.5", () => {
+test("página liga manifest, tema e marcador v2.6", () => {
   assert.ok(index.includes('<link rel="manifest" href="manifest.webmanifest">'));
   assert.ok(index.includes('<meta name="theme-color" content="#0b0e13">'));
-  assert.ok(index.includes("v2.5 — PWA instalável"));
+  assert.ok(index.includes("v2.6 — tela de aplicativo"));
 });
 
 test("fluxo de instalação: prompt, botão, instrução e standalone", () => {

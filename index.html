@@ -31,15 +31,31 @@
     background:var(--bg);color:var(--text);
     font-family:"Archivo",system-ui,-apple-system,"Segoe UI",sans-serif;
     -webkit-font-smoothing:antialiased;
-    padding-bottom:var(--bottom-pad);
+    /* v2.6: tela de aplicativo — palco em tela cheia, sem rolagem de página */
+    height:100dvh;overflow:hidden;overscroll-behavior:none;
   }
   button{font:inherit;cursor:pointer;min-height:44px}
   button:focus-visible,a:focus-visible,textarea:focus-visible,input:focus-visible{
     outline:3px solid var(--amber);outline-offset:2px}
   [hidden]{display:none!important}
 
-  /* ---------- Tela do roteiro ---------- */
-  .edit-wrap{max-width:1120px;margin:0 auto;padding:28px 20px 48px}
+  /* ---------- Painel do roteiro/ajustes sobre o palco (v2.6) ----------
+     Não é mais a "página" inicial: o aplicativo abre direto no palco e
+     este painel abre por cima, com botão para voltar ao palco. */
+  .edit-wrap{
+    position:fixed;inset:0;z-index:30;overflow-y:auto;-webkit-overflow-scrolling:touch;
+    background:rgba(7,10,15,.97);padding:0 20px calc(48px + var(--bottom-pad));
+  }
+  .edit-inner{max-width:1120px;margin:0 auto}
+  .panel-head{
+    position:sticky;top:0;z-index:2;display:flex;align-items:center;gap:14px;
+    background:rgba(7,10,15,.97);padding:14px 0 12px;border-bottom:1px solid var(--line);
+    margin-bottom:18px;
+  }
+  .panel-head .panel-title{font-weight:800;font-size:18px;flex:1}
+  .panel-head .btn{min-height:46px;padding:8px 16px}
+  .preset-row{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+  .preset-row .btn{min-height:44px;padding:8px 14px;font-size:14.5px}
   .lede{font-size:clamp(26px,4.6vw,40px);line-height:1.15;font-weight:800;letter-spacing:-.02em;margin:6px 0 10px;max-width:22ch}
   .lede em{font-style:normal;color:var(--amber)}
   .sub{color:var(--muted);font-size:17px;line-height:1.55;margin:0 0 26px;max-width:62ch}
@@ -158,8 +174,12 @@
 
   /* Roteiro sobre a câmera, perto da lente, fundo semitransparente */
   .prompter{
-    position:absolute;top:10px;left:50%;transform:translateX(-50%);z-index:4;
-    width:min(980px,97vw);height:min(48dvh,calc(var(--font-size)*5.6));
+    /* v2.6: posição e largura definidas por JS (arrastável, salva no
+       aparelho) para o texto ficar onde não pareça leitura. */
+    position:absolute;top:10px;left:10px;z-index:4;
+    width:min(980px,92vw);height:min(48dvh,calc(var(--font-size)*5.6));
+    touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none;
+    -webkit-tap-highlight-color:transparent;
     overflow:hidden;border-radius:18px;
     background:rgba(5,8,13,var(--prompter-opacity));
     border:1px solid rgba(255,255,255,.16);
@@ -170,9 +190,30 @@
     mask-image:linear-gradient(to bottom,transparent,#000 11%,#000 89%,transparent);
   }
   @media (orientation:portrait){
-    .prompter{top:8px;width:calc(100vw - 16px);height:min(44dvh,calc(var(--font-size)*5.6))}
+    .prompter{height:min(44dvh,calc(var(--font-size)*5.6))}
     .side-tag{display:none}
   }
+  .prompter.dragging{cursor:grabbing;border-color:var(--amber)}
+  .drag-handle{
+    position:absolute;top:6px;left:50%;transform:translateX(-50%);z-index:2;
+    pointer-events:none;background:rgba(11,14,19,.72);color:#dbe4f2;
+    font-size:11.5px;font-weight:700;letter-spacing:.04em;
+    padding:4px 12px;border-radius:999px;white-space:nowrap;
+  }
+  .version-tag{
+    position:absolute;left:10px;top:calc(8px + env(safe-area-inset-top,0px));z-index:5;
+    pointer-events:none;background:rgba(11,14,19,.65);color:var(--muted);
+    font-size:11.5px;font-weight:700;padding:4px 10px;border-radius:999px;
+  }
+  .stage-prepare{
+    position:absolute;left:50%;top:58%;transform:translate(-50%,-50%);z-index:6;
+    width:min(420px,88vw);text-align:center;
+  }
+  .stage-prepare .btn{width:100%}
+  .diag-extra{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;width:100%}
+  #diagBtn{min-height:34px;padding:4px 11px;font-size:12px}
+  #stage.voice-test .camera-placeholder{top:36%}
+  #stage.voice-test .stage-prepare{top:64%}
   .prompter .track{
     font-family:"Atkinson Hyperlegible",Georgia,serif;font-size:var(--font-size);
     line-height:1.42;text-align:center;padding-left:20px;padding-right:20px;
@@ -233,7 +274,7 @@
   .ctl{
     display:inline-flex;align-items:center;gap:7px;border-radius:12px;min-height:46px;
     border:1px solid rgba(42,53,71,.9);background:rgba(19,25,34,.85);color:var(--text);
-    font-weight:700;font-size:14.5px;padding:8px 13px;
+    font-weight:700;font-size:13.5px;padding:7px 11px;
   }
   .ctl:hover{border-color:#3d4c66}
   .ctl[aria-pressed="true"]{border-color:var(--amber);color:var(--amber)}
@@ -291,13 +332,18 @@
   <button class="btn amber" id="updateBtn" type="button">Recarregar</button>
 </div>
 
-<!-- ============ TELA 1: ROTEIRO ============ -->
-<main class="edit-wrap" id="editScreen">
+<!-- ============ PAINEL: ROTEIRO E AJUSTES (sobre o palco) ============ -->
+<main class="edit-wrap" id="editScreen" hidden aria-label="Roteiro e ajustes">
+ <div class="edit-inner">
+  <div class="panel-head">
+    <span class="panel-title">Roteiro e ajustes</span>
+    <button class="btn amber" id="closePanelBtn" type="button">Voltar ao palco</button>
+  </div>
   <h1 class="lede">Fale no seu ritmo. <em>O texto acompanha você.</em></h1>
   <p class="sub">Cole o roteiro, prepare a câmera e grave uma vez só: saem dois arquivos,
     o <strong>horizontal</strong> para o YouTube e o <strong>vertical</strong> para Reels e Shorts.
     Sem ajustar velocidade — pausou, o texto espera; acelerou, ele acompanha.</p>
-  <p class="sub" style="margin-top:-8px"><strong>v2.5 — PWA instalável: ícone na tela inicial, tela cheia e uso offline depois da primeira visita</strong> (voz no aparelho com gramática do roteiro, câmera vigiada e avanço confiante). O teste só de voz continua usando o reconhecimento do Chrome.</p>
+  <p class="sub" style="margin-top:-8px"><strong>v2.6 — tela de aplicativo: abre direto no palco e o texto é móvel</strong> (arraste o bloco de texto para onde não pareça leitura; a posição fica salva). PWA instalável, voz no aparelho com gramática do roteiro, câmera vigiada e avanço confiante. O teste só de voz continua usando o reconhecimento do Chrome.</p>
 
   <div class="voice-banner" id="voiceBanner" hidden role="alert">
     <strong id="voiceBannerTitle">A voz não funciona aqui dentro</strong>
@@ -335,9 +381,27 @@
           <output id="opacityOut" for="opacityRange">45%</output>
         </div>
         <p style="color:var(--muted);font-size:14px;line-height:1.5;margin:6px 0 0">
-          O roteiro fica <strong style="color:var(--text)">sobre a câmera</strong>, perto da lente, com o fundo
+          O roteiro fica <strong style="color:var(--text)">sobre a câmera</strong>, com o fundo
           semitransparente: você lê olhando para a tela, sem parecer que está lendo.
           Menos % = mais transparente.</p>
+        <label class="field-label" style="margin-top:18px">Posição do texto na tela</label>
+        <p style="color:var(--muted);font-size:14px;line-height:1.5;margin:0">
+          No palco, <strong style="color:var(--text)">arraste o bloco de texto com o dedo</strong> para
+          qualquer lugar — perto da lente, para um lado, para o centro. A posição fica salva
+          neste aparelho. Toque curto numa palavra continua reposicionando a leitura.</p>
+        <div class="preset-row" role="group" aria-label="Posições rápidas do texto">
+          <button class="btn" type="button" data-preset="lente">Perto da lente</button>
+          <button class="btn" type="button" data-preset="centro">Centro</button>
+          <button class="btn" type="button" data-preset="esquerda">Esquerda</button>
+          <button class="btn" type="button" data-preset="direita">Direita</button>
+        </div>
+        <label class="field-label" for="widthRange" style="margin-top:18px">Largura do bloco de texto</label>
+        <div class="slider-row">
+          <input type="range" id="widthRange" min="50" max="98" step="2" value="92">
+          <output id="widthOut" for="widthRange">92%</output>
+        </div>
+        <p style="color:var(--muted);font-size:14px;line-height:1.5;margin:6px 0 0">
+          Bloco mais estreito deixa o texto encostar num lado da tela, longe do centro do rosto.</p>
         <label class="check-row" for="countdownCheck">
           <input type="checkbox" id="countdownCheck" checked>
           <span>Contagem de 3 segundos antes de gravar
@@ -390,10 +454,11 @@
     Só o modo <strong>Testar só a voz</strong> usa o reconhecimento do Chrome, que processa sua voz no serviço do Google,
     precisa de internet e só funciona no <strong>Chrome do Android, fora de aplicativo</strong>.
     Sem reconhecimento, dá para avançar o texto tocando nas palavras ou nos botões.</p>
+ </div>
 </main>
 
 <!-- ============ TELA 2: PALCO ============ -->
-<section id="stage" hidden aria-label="Teleprompter e gravação">
+<section id="stage" aria-label="Teleprompter e gravação">
   <div class="stage-main">
     <div class="media-wrap" id="mediaWrap">
       <video id="preview" autoplay muted playsinline aria-label="Prévia da câmera frontal"></video>
@@ -407,11 +472,16 @@
       <div id="guide"><span class="guide-tag">vertical 9:16</span></div>
       <span class="side-tag" id="sideTagL">só no horizontal</span>
       <span class="side-tag" id="sideTagR">só no horizontal</span>
+      <span class="version-tag">v2.6 · texto móvel — arraste o bloco</span>
+      <div class="stage-prepare" id="stagePrepare" hidden>
+        <button class="btn primary" id="stagePrepareBtn" type="button">Preparar câmera e microfone</button>
+      </div>
       <div class="rec-badge" id="recBadge" hidden><span class="rec-dot"></span><span id="timer">00:00</span></div>
       <div id="countdown" hidden aria-live="assertive">3</div>
     </div>
 
-    <div class="prompter" id="prompter" aria-label="Roteiro. Toque numa palavra para reposicionar a leitura.">
+    <div class="prompter" id="prompter" aria-label="Roteiro. Arraste para mover o texto; toque numa palavra para reposicionar a leitura.">
+      <div class="drag-handle" aria-hidden="true">⠿ arraste para mover o texto</div>
       <div class="reading-line" id="readingLine"></div>
       <div class="track" id="track"></div>
       <div class="fade top"></div>
@@ -424,25 +494,31 @@
   <div class="voice-alert" id="voiceAlert" hidden role="alert"></div>
   <div class="diag">
     <span class="status-pill" id="voiceStatus" role="status"><span class="pulse"></span><span id="voiceStatusText">Voz parada</span></span>
-    <span id="lastHeard" aria-label="Última frase reconhecida"></span>
-    <span id="posDiag" aria-label="Destaque comparado à última palavra reconhecida"></span>
-    <span class="audio-meter" aria-label="Nível do microfone">
-      <span>Mic</span><span class="bar" aria-hidden="true"><i id="audioMeterFill"></i></span>
-      <span id="audioDiag">áudio aguardando</span>
-    </span>
-    <span class="camera-meter" aria-label="Estado da câmera">
-      <span>Câmera</span><span id="cameraDiag">aguardando</span>
-    </span>
     <span class="progress-wrap">
       <span id="progressText">0 de 0 palavras</span>
       <span class="progress-bar" aria-hidden="true"><i id="progressFill"></i></span>
     </span>
+    <button class="ctl" id="diagBtn" type="button" aria-pressed="false" aria-label="Mostrar diagnóstico">Diagnóstico</button>
+    <div class="diag-extra" id="diagExtra" hidden>
+      <span id="lastHeard" aria-label="Última frase reconhecida"></span>
+      <span id="posDiag" aria-label="Destaque comparado à última palavra reconhecida"></span>
+      <span class="audio-meter" aria-label="Nível do microfone">
+        <span>Mic</span><span class="bar" aria-hidden="true"><i id="audioMeterFill"></i></span>
+        <span id="audioDiag">áudio aguardando</span>
+      </span>
+      <span class="camera-meter" aria-label="Estado da câmera">
+        <span>Câmera</span><span id="cameraDiag">aguardando</span>
+      </span>
+    </div>
   </div>
 
   <div class="controls">
     <button class="ctl" id="backBtn" type="button">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5"/><path d="m12 19-7-7 7-7"/></svg>
       Roteiro</button>
+    <button class="ctl" id="settingsBtn" type="button" aria-label="Ajustes de leitura e posição do texto">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+      Ajustes</button>
     <button class="ctl" id="voiceBtn" type="button" aria-pressed="false">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/></svg>
       <span id="voiceBtnText">Ouvir voz</span></button>
@@ -756,6 +832,58 @@ function previewHealth(s){
     return { ok:false, reason:"preto" };
   return { ok:true, reason:"ok" };
 }
+/* v2.6 — tela de aplicativo e texto móvel.
+ * Abertura: com roteiro salvo, cai direto no palco (câmera preparada
+ * automaticamente); sem roteiro salvo (primeira visita), o painel de
+ * edição abre sobre o palco já com o exemplo. */
+function initialAppMode(savedScript){
+  return (savedScript && String(savedScript).trim().length>0) ? "palco" : "painel";
+}
+/* Posição do bloco de texto em frações da tela: cx = centro horizontal
+ * (0..1), top = topo (0..1). Fração sobrevive a rotação/troca de
+ * tamanho; pixel não. */
+function clampPrompterPosition(pos, boxW, boxH, stageW, stageH){
+  var margin = 6;
+  var cx = pos && isFinite(pos.cx) ? pos.cx : 0.5;
+  var top = pos && isFinite(pos.top) ? pos.top : 0.012;
+  if(stageW > 0 && boxW > 0){
+    var half = Math.min(0.5, (boxW/2 + margin) / stageW);
+    cx = Math.max(half, Math.min(1-half, cx));
+  } else cx = Math.max(0, Math.min(1, cx));
+  if(stageH > 0 && boxH > 0){
+    var maxTop = Math.max(margin/stageH, (stageH - boxH - margin) / stageH);
+    top = Math.max(margin/stageH, Math.min(maxTop, top));
+  } else top = Math.max(0, Math.min(1, top));
+  return { cx: cx, top: top };
+}
+function dragPrompterPosition(startPos, dx, dy, boxW, boxH, stageW, stageH){
+  var moved = {
+    cx: (startPos ? startPos.cx : 0.5) + (stageW>0 ? dx/stageW : 0),
+    top: (startPos ? startPos.top : 0.012) + (stageH>0 ? dy/stageH : 0)
+  };
+  return clampPrompterPosition(moved, boxW, boxH, stageW, stageH);
+}
+/* Toque curto × arrastar: só vira arrasto depois de passar do limiar,
+ * para o toque na palavra continuar reposicionando a leitura. */
+function isDragGesture(dx, dy){
+  return Math.hypot(dx||0, dy||0) > 10;
+}
+/* Presets de posição. Lados estreitam o bloco (62%) para o texto
+ * encostar num lado de verdade, longe do centro do rosto. */
+function prompterPreset(name){
+  if(name==="centro")   return { cx:0.5,  top:0.30,  widthPct:92 };
+  if(name==="esquerda") return { cx:0.32, top:0.012, widthPct:62 };
+  if(name==="direita")  return { cx:0.68, top:0.012, widthPct:62 };
+  return { cx:0.5, top:0.012, widthPct:92 }; /* lente */
+}
+function parsePrompterPosition(json){
+  try{
+    var o = JSON.parse(json);
+    if(o && isFinite(o.cx) && isFinite(o.top))
+      return { cx: Math.max(0,Math.min(1,o.cx)), top: Math.max(0,Math.min(1,o.top)) };
+  }catch(e){}
+  return null;
+}
 /* MATCH-LOGIC-END */
 </script>
 <script>
@@ -788,7 +916,11 @@ var els = {
   playerH:$("playerH"), playerV:$("playerV"),
   downloadH:$("downloadH"), downloadV:$("downloadV"),
   metaH:$("metaH"), metaV:$("metaV"),
-  againBtn:$("againBtn"), editAgainBtn:$("editAgainBtn")
+  againBtn:$("againBtn"), editAgainBtn:$("editAgainBtn"),
+  closePanelBtn:$("closePanelBtn"), settingsBtn:$("settingsBtn"),
+  diagBtn:$("diagBtn"), diagExtra:$("diagExtra"),
+  stagePrepare:$("stagePrepare"), stagePrepareBtn:$("stagePrepareBtn"),
+  widthRange:$("widthRange"), widthOut:$("widthOut")
 };
 
 var SAMPLE_SCRIPT =
@@ -819,7 +951,9 @@ var state = {
   voskRate:0, voskSamples:0, voskChunks:0, voskPeak:0, voskPartials:0, voskDiagAt:0,
   voskGrammar:null, voskGain:1, voskPeakEma:0, voskLastChunkAt:0, voskLagMs:0,
   camDiagInt:null, camLastTime:-1, camLastFrameAt:0, camBadSince:0,
-  camFrames:0, camFps:0, camFpsMarkAt:0, camFpsMarkFrames:0, lastDrawAt:0
+  camFrames:0, camFps:0, camFpsMarkAt:0, camFpsMarkFrames:0, lastDrawAt:0,
+  builtScript:"", prompterPos:{cx:0.5, top:0.012}, prompterWidthPct:92,
+  drag:null, diagOpen:false
 };
 
 var SpeechRecognitionCtor = window.SpeechRecognition || window.webkitSpeechRecognition || null;
@@ -883,7 +1017,7 @@ function renderCompat(){
       note:(window.MediaRecorder && hasCanvasStream)
         ? "Este navegador grava em " + (mime.indexOf("mp4")>-1 ? "MP4" : "WebM") + "."
         : "Gravação não suportada neste navegador." },
-    { ok:("serviceWorker" in navigator), title:"Aplicativo instalável e offline (v2.5)",
+    { ok:("serviceWorker" in navigator), title:"Aplicativo instalável e offline (v2.6)",
       note:("serviceWorker" in navigator)
         ? (isStandaloneApp() ? "Rodando como aplicativo instalado." : "Dá para instalar pelo botão abaixo ou pelo menu do Chrome; depois da primeira visita abre offline.")
         : "Este navegador não instala aplicativo nem guarda a página offline." },
@@ -938,11 +1072,33 @@ function initEditScreen(){
   els.fontRange.addEventListener("input", function(){
     var px=parseInt(els.fontRange.value,10);
     applyFontSize(px); store.set("fonte", String(px));
+    applyPrompterPosition();
+    centerOnCurrent(false);
   });
   els.countdownCheck.addEventListener("change", function(){
     store.set("contagem", els.countdownCheck.checked ? "1" : "0");
   });
-  els.prepareBtn.addEventListener("click", prepare);
+  els.prepareBtn.addEventListener("click", function(){ prepare(true); });
+  els.closePanelBtn.addEventListener("click", closePanel);
+  els.widthRange.addEventListener("input", function(){
+    state.prompterWidthPct = parseInt(els.widthRange.value,10);
+    els.widthOut.textContent = state.prompterWidthPct + "%";
+    store.set("largura-texto", String(state.prompterWidthPct));
+    applyPrompterPosition();
+  });
+  document.querySelectorAll("[data-preset]").forEach(function(btn){
+    btn.addEventListener("click", function(){
+      var preset = prompterPreset(btn.dataset.preset);
+      state.prompterPos = { cx:preset.cx, top:preset.top };
+      state.prompterWidthPct = preset.widthPct;
+      els.widthRange.value = preset.widthPct;
+      els.widthOut.textContent = preset.widthPct + "%";
+      store.set("largura-texto", String(preset.widthPct));
+      savePrompterPosition();
+      applyPrompterPosition();
+      closePanel(); /* fecha para ele ver onde o texto foi parar */
+    });
+  });
   els.testVoiceBtn.addEventListener("click", startVoiceTest);
   [els.opacityRange, els.stageOpacityRange].forEach(function(range){
     range.addEventListener("input", function(){
@@ -984,6 +1140,7 @@ function buildScript(text){
     els.track.appendChild(p);
   });
   state.pos = 0;
+  state.builtScript = text;
 }
 function wordCenterY(el){
   var y = el.offsetHeight/2, node = el;
@@ -1182,15 +1339,133 @@ function stopCameraWatchdog(){
 els.preview.addEventListener("pause", function(){
   if(!els.stage.hidden && state.stream && !state.voiceTest) ensurePreviewPlaying();
 });
-function prepare(){
+/* ================= Painel sobre o palco + texto móvel (v2.6) =================
+ * O aplicativo abre direto no palco. Roteiro/ajustes são um painel por
+ * cima; fechar volta ao palco sem desligar câmera nem voz. O bloco de
+ * texto é arrastável (inclusive gravando) e a posição fica salva. */
+function openPanel(section){
+  refreshScriptMeta();
+  renderCompat();
+  renderVoiceBanner();
+  refreshInstallCard();
+  els.editScreen.hidden = false;
+  if(section === "leitura"){
+    var card = document.querySelector('[aria-labelledby="leituraTitulo"]');
+    if(card) card.scrollIntoView({block:"start"});
+  } else {
+    els.editScreen.scrollTop = 0;
+  }
+}
+function closePanel(){
+  els.editScreen.hidden = true;
+  showEditError("");
+  /* Roteiro mudou no painel: reconstrói a leitura do início e, se a voz
+   * no aparelho está ouvindo, recria a gramática com o texto novo. */
+  if(!state.recording && els.scriptInput.value !== state.builtScript){
+    resetVoiceTracking();
+    buildScript(els.scriptInput.value);
+    setPos(0, false);
+    if(state.engine === "vosk" && state.wantListen && state.stream)
+      startVoskListening();
+  }
+  applyPrompterPosition();
+  layoutGuide();
+  centerOnCurrent(false);
+  ensurePreviewPlaying();
+}
+function savePrompterPosition(){
+  store.set("posicao-texto", JSON.stringify(state.prompterPos));
+}
+function loadPrompterPosition(){
+  var saved = parsePrompterPosition(store.get("posicao-texto"));
+  if(saved) state.prompterPos = saved;
+  var w = parseInt(store.get("largura-texto"),10);
+  if(w>=50 && w<=98) state.prompterWidthPct = w;
+  els.widthRange.value = state.prompterWidthPct;
+  els.widthOut.textContent = state.prompterWidthPct + "%";
+}
+function applyPrompterPosition(){
+  var stageW = els.stage.clientWidth || window.innerWidth;
+  var stageH = els.stage.clientHeight || window.innerHeight;
+  var width = Math.min(980, Math.round(stageW * state.prompterWidthPct / 100));
+  els.prompter.style.width = width + "px";
+  var boxH = els.prompter.clientHeight || 200;
+  state.prompterPos = clampPrompterPosition(
+    state.prompterPos, width, boxH, stageW, stageH);
+  els.prompter.style.left =
+    Math.round(state.prompterPos.cx * stageW - width/2) + "px";
+  els.prompter.style.top = Math.round(state.prompterPos.top * stageH) + "px";
+}
+/* Arrastar × toque: pointerdown guarda o ponto e a palavra tocada;
+ * só vira arrasto depois de 10 px (isDragGesture). Toque curto numa
+ * palavra reposiciona a leitura, como antes. Funciona gravando. */
+els.prompter.addEventListener("pointerdown", function(e){
+  if(e.isPrimary === false) return;
+  var w = e.target.closest ? e.target.closest(".w") : null;
+  state.drag = {
+    id:e.pointerId, startX:e.clientX, startY:e.clientY,
+    startPos:{cx:state.prompterPos.cx, top:state.prompterPos.top},
+    dragging:false, wordIndex: w ? parseInt(w.dataset.index,10) : null
+  };
+  try{ els.prompter.setPointerCapture(e.pointerId); }catch(err){}
+});
+els.prompter.addEventListener("pointermove", function(e){
+  var d = state.drag;
+  if(!d || e.pointerId !== d.id) return;
+  var dx = e.clientX - d.startX, dy = e.clientY - d.startY;
+  if(!d.dragging && isDragGesture(dx, dy)){
+    d.dragging = true;
+    els.prompter.classList.add("dragging");
+  }
+  if(d.dragging){
+    state.prompterPos = dragPrompterPosition(d.startPos, dx, dy,
+      els.prompter.clientWidth, els.prompter.clientHeight,
+      els.stage.clientWidth, els.stage.clientHeight);
+    applyPrompterPosition();
+    e.preventDefault();
+  }
+});
+function endPrompterPointer(e, cancelled){
+  var d = state.drag;
+  if(!d || e.pointerId !== d.id) return;
+  state.drag = null;
+  els.prompter.classList.remove("dragging");
+  if(d.dragging){
+    savePrompterPosition();
+  } else if(!cancelled && d.wordIndex !== null && !isNaN(d.wordIndex)){
+    setPos(d.wordIndex, true); /* toque curto: reposiciona a leitura */
+  }
+}
+els.prompter.addEventListener("pointerup", function(e){ endPrompterPointer(e, false); });
+els.prompter.addEventListener("pointercancel", function(e){ endPrompterPointer(e, true); });
+
+function prepare(fromPanel){
   showEditError("");
   if(countWords(els.scriptInput.value)===0){
+    openPanel();
     showEditError("Cole ou escreva o roteiro antes de preparar a câmera.");
     els.scriptInput.focus();
     return;
   }
   if(!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia)){
-    showEditError("Este navegador não abre câmera aqui. Abra a página no Chrome do Android (endereço HTTPS) e tente de novo.");
+    var msgSemCam = "Este navegador não abre câmera aqui. Abra a página no Chrome do Android (endereço HTTPS) e tente de novo.";
+    if(fromPanel){ showEditError(msgSemCam); }
+    else { showVoiceAlert(msgSemCam); els.stagePrepare.hidden = false; }
+    return;
+  }
+  if(state.stream){
+    /* Câmera já preparada: sai do teste de voz se for o caso, fecha o
+     * painel e garante a voz no aparelho ouvindo. */
+    stopListening();
+    state.voiceTest = false;
+    els.stage.classList.remove("voice-test");
+    els.cameraPlaceholder.hidden = true;
+    els.stagePrepare.hidden = true;
+    els.preview.srcObject = state.stream;
+    closePanel();
+    ensurePreviewPlaying();
+    startCameraWatchdog();
+    if(state.engine !== "vosk" || !state.wantListen) startVoskListening();
     return;
   }
   els.prepareBtn.disabled = true;
@@ -1206,20 +1481,26 @@ function prepare(){
     els.cameraPlaceholder.hidden = true;
     resetVoiceTracking();
     els.preview.srcObject = stream;
-    buildScript(els.scriptInput.value);
+    if(els.scriptInput.value !== state.builtScript)
+      buildScript(els.scriptInput.value);
     els.editScreen.hidden = true;
-    els.stage.hidden = false;
-    document.body.style.overflow = "hidden";
+    els.stagePrepare.hidden = true;
+    clearVoiceAlert();
     requestWakeLock();
     ensurePreviewPlaying();
     startCameraWatchdog();
     requestAnimationFrame(function(){
+      applyPrompterPosition();
       layoutGuide();
-      setPos(0, false);
+      setPos(state.pos, false);
     });
     startVoskListening();
   }).catch(function(err){
-    showEditError(cameraErrorMessage(err));
+    /* Permissão é dele: se negar na abertura automática, o palco fica
+       com botão claro para preparar quando ele quiser. */
+    els.stagePrepare.hidden = false;
+    if(fromPanel){ showEditError(cameraErrorMessage(err)); }
+    else showVoiceAlert(cameraErrorMessage(err));
   }).then(function(){
     els.prepareBtn.disabled = false;
     els.prepareBtn.innerHTML = prepareLabel;
@@ -1251,38 +1532,34 @@ function startVoiceTest(){
     els.voiceBanner.scrollIntoView({behavior:"smooth", block:"center"});
     return;
   }
-  state.voiceTest = true;
-  els.stage.classList.add("voice-test");
-  els.cameraPlaceholder.hidden = false;
-  resetVoiceTracking();
-  buildScript(els.scriptInput.value);
-  els.editScreen.hidden = true;
-  els.stage.hidden = false;
-  document.body.style.overflow = "hidden";
-  requestWakeLock();
-  requestAnimationFrame(function(){ setPos(0, false); });
-  startListening();
-}
-function leaveStage(){
-  stopRecording(true);
-  stopListening();
+  /* Desliga a stream da câmera: o reconhecimento do Chrome disputa o
+   * microfone com getUserMedia aberto (foi o furo da v1). */
   stopVoskAudio();
   stopCameraWatchdog();
-  clearVoiceAlert();
-  state.voiceTest = false;
-  els.stage.classList.remove("voice-test");
-  els.cameraPlaceholder.hidden = true;
-  releaseWakeLock();
   if(state.stream){
     state.stream.getTracks().forEach(function(t){ t.stop(); });
     state.stream = null;
   }
   els.preview.srcObject = null;
+  state.voiceTest = true;
+  els.stage.classList.add("voice-test");
+  els.cameraPlaceholder.hidden = false;
+  els.stagePrepare.hidden = false; /* caminho de volta para a câmera */
+  resetVoiceTracking();
+  buildScript(els.scriptInput.value);
+  els.editScreen.hidden = true;
+  requestWakeLock();
+  requestAnimationFrame(function(){
+    applyPrompterPosition();
+    setPos(0, false);
+  });
+  startListening();
+}
+function leaveStage(){
+  /* v2.6: "Roteiro"/"Editar o roteiro" abrem o painel sobre o palco.
+   * Câmera e voz continuam vivas por baixo; fechar volta ao palco. */
   els.results.hidden = true;
-  els.stage.hidden = true;
-  els.editScreen.hidden = false;
-  document.body.style.overflow = "";
-  refreshScriptMeta();
+  openPanel();
 }
 
 /* ================= Wake Lock ================= */
@@ -1805,6 +2082,7 @@ function stampName(prefix, ext){
 function onRecordPressed(){
   if(state.countingDown){ cancelCountdown(); return; }
   if(state.recording){ stopRecording(false); return; }
+  if(!state.stream || state.voiceTest){ prepare(false); return; }
   if(els.countdownCheck.checked) runCountdown(startRecording);
   else startRecording();
 }
@@ -1880,6 +2158,7 @@ function startRecording(){
   els.recordBtn.setAttribute("aria-label","Parar gravação");
   els.recordLabel.textContent = "Parar";
   els.backBtn.disabled = true;
+  els.settingsBtn.disabled = true;
   clearInterval(state.timerInt);
   state.timerInt = setInterval(function(){
     els.timer.textContent = fmtTime(Date.now()-state.startedAt);
@@ -1903,6 +2182,7 @@ function stopRecording(discard){
   els.recordBtn.setAttribute("aria-label","Gravar");
   els.recordLabel.textContent = "Gravar";
   els.backBtn.disabled = false;
+  els.settingsBtn.disabled = false;
   state.discardRecording = !!discard;
   var recs = state.recorders;
   if(recs){
@@ -1947,10 +2227,8 @@ function finishRecording(){
 }
 
 /* ================= Controles ================= */
-els.track.addEventListener("click", function(e){
-  var w = e.target.closest ? e.target.closest(".w") : null;
-  if(w) setPos(parseInt(w.dataset.index,10), true);
-});
+/* Toque curto na palavra: tratado no pointerup do bloco arrastável
+ * (endPrompterPointer), distinguido do gesto de arrastar. */
 els.prevWordBtn.addEventListener("click", function(){ setPos(state.pos-1, true); });
 els.nextWordBtn.addEventListener("click", function(){ setPos(state.pos+1, true); });
 els.restartBtn.addEventListener("click", function(){
@@ -1971,6 +2249,13 @@ els.guideBtn.addEventListener("click", function(){
 });
 els.recordBtn.addEventListener("click", onRecordPressed);
 els.backBtn.addEventListener("click", leaveStage);
+els.settingsBtn.addEventListener("click", function(){ openPanel("leitura"); });
+els.stagePrepareBtn.addEventListener("click", function(){ prepare(false); });
+els.diagBtn.addEventListener("click", function(){
+  state.diagOpen = !state.diagOpen;
+  els.diagExtra.hidden = !state.diagOpen;
+  els.diagBtn.setAttribute("aria-pressed", state.diagOpen ? "true" : "false");
+});
 els.againBtn.addEventListener("click", function(){
   els.results.hidden = true;
   [els.playerH, els.playerV].forEach(function(p){ p.pause(); });
@@ -1983,20 +2268,20 @@ var resizeTimer=null;
 window.addEventListener("resize", function(){
   clearTimeout(resizeTimer);
   resizeTimer = setTimeout(function(){
-    if(els.stage.hidden) return;
+    applyPrompterPosition();
     layoutGuide();
     centerOnCurrent(false);
   }, 120);
 });
 window.addEventListener("orientationchange", function(){
   setTimeout(function(){
-    if(els.stage.hidden) return;
+    applyPrompterPosition();
     layoutGuide();
     centerOnCurrent(false);
   }, 350);
 });
 document.addEventListener("keydown", function(e){
-  if(els.stage.hidden || !els.results.hidden) return;
+  if(!els.editScreen.hidden || !els.results.hidden) return;
   if(e.key==="ArrowRight"){ setPos(state.pos+1, true); e.preventDefault(); }
   else if(e.key==="ArrowLeft"){ setPos(state.pos-1, true); e.preventDefault(); }
   else if(e.key==="PageDown"){ setPos(state.pos+5, true); e.preventDefault(); }
@@ -2082,8 +2367,23 @@ function registerServiceWorker(){
 refreshInstallCard();
 registerServiceWorker();
 
+/* v2.6: abre direto na tela do aplicativo (palco em tela cheia).
+ * Com roteiro salvo, prepara câmera/microfone automaticamente e o
+ * palco fica pronto para gravar. Sem roteiro salvo (primeira visita),
+ * o painel de edição abre sobre o palco já com o exemplo. */
 initEditScreen();
+loadPrompterPosition();
+buildScript(els.scriptInput.value);
+applyPrompterPosition();
+layoutGuide();
+setPos(0, false);
 setVoiceStatus("", "Voz parada");
+if(initialAppMode(store.get("roteiro")) === "palco"){
+  prepare(false);
+} else {
+  els.stagePrepare.hidden = false;
+  openPanel();
+}
 </script>
 </body>
 </html>
