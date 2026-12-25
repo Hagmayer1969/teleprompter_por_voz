@@ -159,14 +159,14 @@ check("janela deslizante cobre 10 atrás e 90 à frente, sem repetir", () => {
   assert.strictEqual(grammarNeedsRefresh(null, 0), true);
 });
 
-// v2.2: ganho adaptativo a partir do pico real observado (30%)
-check("ganho mira pico ~85% sem clipar", () => {
+// v2.4: ganho mira pico ~70%, teto 3x (85%/4x clipou em 100% na v2.3)
+check("ganho mira pico ~70% sem clipar", () => {
   assert.strictEqual(adaptiveGain(0), 1);
-  assert(Math.abs(adaptiveGain(0.3) - 0.85/0.3) < 0.01);
-  assert.strictEqual(adaptiveGain(0.1), 4);   // teto
+  assert(Math.abs(adaptiveGain(0.3) - 0.70/0.3) < 0.01);
+  assert.strictEqual(adaptiveGain(0.1), 3);   // teto
   assert.strictEqual(adaptiveGain(0.95), 1);  // já alto: sem ganho
   const out = applyGain(new Float32Array([0.3, -0.3, 0.9]), adaptiveGain(0.3));
-  assert(Math.abs(out[0] - 0.85) < 0.01);
+  assert(Math.abs(out[0] - 0.70) < 0.01);
   assert(Math.abs(out[2] - 0.98) < 0.001); // clamp
 });
 
@@ -216,6 +216,55 @@ check("previewHealth nomeia cada causa e aprova o saudável", () => {
   assert.strictEqual(previewHealth({ ...base, luminance: 2 }).reason, "preto");
   // ambiente escuro mas com imagem não é "preto"
   assert.strictEqual(previewHealth({ ...base, luminance: 20 }).ok, true);
+});
+
+// v2.4: caso do print da v2.3 — roteiro de exemplo, destaque em "e"
+// (posição 17), parcial já dizendo "acompanha" (índice 22). A palavra
+// distintiva sozinha tem que avançar num passo só, sem esperar sequência.
+const sample = ("Este é um roteiro de teste apague e cole o seu fale no seu " +
+  "ritmo sem pressa e perceba que o texto acompanha a sua voz se você " +
+  "pausar para respirar ele espera").split(" ").map(normalizeWord);
+function feedSample(pos, transcript) {
+  const recognized = transcript.split(/\s+/).map(normalizeWord).filter(Boolean);
+  return advancePosition(sample, pos, recognized);
+}
+check("print v2.3: 'acompanha' sozinha avança do 'e' num passo", () => {
+  assert.strictEqual(sample[17], "e");
+  assert.strictEqual(sample[22], "acompanha");
+  // destaque vai para a palavra seguinte à confirmada ("a", 23)
+  assert.strictEqual(feedSample(17, "acompanha"), 23);
+});
+check("sequência longa avança até o fim sustentado, sem teto por parcial", () => {
+  assert.strictEqual(feedSample(17, "e perceba que o texto acompanha"), 23);
+  assert.strictEqual(feedSample(11, "fale no seu ritmo sem pressa e perceba que o texto acompanha a sua voz"), 26);
+});
+check("palavra comum isolada não arrasta; na sequência avança junto", () => {
+  assert.strictEqual(feedSample(17, "que"), 17);        // comum, não é a atual
+  assert.strictEqual(feedSample(17, "e"), 18);          // comum, é a atual
+  assert.strictEqual(feedSample(17, "que o texto"), 22); // comum dentro da sequência
+});
+check("improviso [unk] não arrasta e pausa não avança", () => {
+  assert.strictEqual(feedSample(17, "[unk] [unk]"), 17);
+  assert.strictEqual(feedSample(17, "[unk] perceba [unk]"), 19);
+  assert.strictEqual(feedSample(23, ""), 23);
+});
+check("palavra distintiva repetida vai para a ocorrência mais próxima", () => {
+  const rep = "voz no inicio e depois muita coisa no meio voz de novo".split(" ").map(normalizeWord);
+  const recognized = ["voz"];
+  assert.strictEqual(advancePosition(rep, 3, recognized), 10); // próxima à frente
+  assert.strictEqual(advancePosition(rep, 10, recognized), 10); // atrás não volta
+  const far = ("inicio " + "palavra ".repeat(14) + "voz").split(" ").map(normalizeWord);
+  assert.strictEqual(advancePosition(far, 0, recognized), 0); // longe demais: não salta
+});
+check("avanço confiante continua monotônico no roteiro inteiro", () => {
+  let pos = 0;
+  const words = sample;
+  for (let i = 0; i < words.length; i++) {
+    const next = advancePosition(sample, pos, [words[i]]);
+    assert(next >= pos, "posição voltou em " + i);
+    pos = Math.max(pos, next);
+  }
+  assert.strictEqual(pos, sample.length);
 });
 
 console.log(`\n${passed} testes passaram`);

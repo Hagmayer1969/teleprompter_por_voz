@@ -196,7 +196,7 @@
   }
   .diag{
     display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;
-    padding:4px 16px;font-size:13.5px;color:var(--muted);
+    padding:4px 16px;font-size:12px;color:var(--muted);
   }
   .status-pill{
     display:inline-flex;align-items:center;gap:8px;font-weight:700;color:var(--text);
@@ -277,7 +277,7 @@
   <p class="sub">Cole o roteiro, prepare a câmera e grave uma vez só: saem dois arquivos,
     o <strong>horizontal</strong> para o YouTube e o <strong>vertical</strong> para Reels e Shorts.
     Sem ajustar velocidade — pausou, o texto espera; acelerou, ele acompanha.</p>
-  <p class="sub" style="margin-top:-8px"><strong>v2.3 — voz no aparelho com gramática do roteiro e câmera vigiada, para andar no seu ritmo sem a imagem apagar</strong> (Vosk em português, sem disputar o microfone). O teste só de voz continua usando o reconhecimento do Chrome.</p>
+  <p class="sub" style="margin-top:-8px"><strong>v2.4 — voz no aparelho com gramática do roteiro, câmera vigiada e avanço confiante, para o destaque andar junto com a fala</strong> (Vosk em português, sem disputar o microfone). O teste só de voz continua usando o reconhecimento do Chrome.</p>
 
   <div class="voice-banner" id="voiceBanner" hidden role="alert">
     <strong id="voiceBannerTitle">A voz não funciona aqui dentro</strong>
@@ -395,6 +395,7 @@
   <div class="diag">
     <span class="status-pill" id="voiceStatus" role="status"><span class="pulse"></span><span id="voiceStatusText">Voz parada</span></span>
     <span id="lastHeard" aria-label="Última frase reconhecida"></span>
+    <span id="posDiag" aria-label="Destaque comparado à última palavra reconhecida"></span>
     <span class="audio-meter" aria-label="Nível do microfone">
       <span>Mic</span><span class="bar" aria-hidden="true"><i id="audioMeterFill"></i></span>
       <span id="audioDiag">áudio aguardando</span>
@@ -500,47 +501,80 @@ function wordsMatch(recognized, scriptNorm){
 /*
  * Avança a posição a partir das palavras reconhecidas.
  * scriptNorm: array de palavras do roteiro já normalizadas.
- * pos: índice da palavra atual (próxima a ser falada).
+ * pos: índice da palavra atual (próxima a ser falada / destacada).
  * recognized: palavras reconhecidas (normalizadas), na ordem falada.
- * Retorna a nova posição — nunca volta, nunca salta longe sem contexto.
+ * Retorna a nova posição — nunca volta.
+ *
+ * v2.4 — casamento confiante. Com a gramática restrita ao roteiro
+ * (v2.2), o reconhecedor só devolve palavras da janela do roteiro
+ * (ou [unk] no improviso). No teste real da v2.3 o parcial já dizia
+ * "acompanha" com o destaque ainda em "e", 5 palavras atrás: a
+ * palavra distintiva chegou sozinha num parcial e a guarda antiga
+ * ("salto > 3 exige sequência") segurou o avanço — o delay percebido
+ * era da lógica, não do modelo (parcial ~5 ms). Agora:
+ *  - palavra distintiva (não comum, 3+ letras) sozinha avança até ela
+ *    na ocorrência mais próxima à frente (até 10 palavras);
+ *  - sequência casada avança até a palavra mais adiante sustentada
+ *    pela sequência, sem teto pequeno por parcial, tolerando 1-2
+ *    palavras erradas/improvisadas no meio ([unk] é ignorado);
+ *  - palavra comum sozinha só avança se for a atual; dentro de
+ *    sequência casada, avança junto com as outras;
+ *  - o destaque fica na palavra SEGUINTE à última confirmada
+ *    (pos = última casada + 1): já é 1 palavra de antecipação visual,
+ *    e pausa não avança porque sem parcial novo nada muda.
  */
+function isDistinctiveWord(w){
+  return !!w && w.length>=3 && !COMMON_WORDS[w]; // voz, luz, paz contam
+}
 function advancePosition(scriptNorm, pos, recognized){
-  var words = recognized.filter(function(w){ return w.length>0; });
+  var words = recognized.filter(function(w){ return w.length>0 && w!=="unk"; });
   if(!words.length || pos>=scriptNorm.length) return pos;
-  var tail = words.slice(-6);
-  var WINDOW = 12;
+  var tail = words.slice(-14);
   var best = null;
-  // O interim é cumulativo: a cauda pode começar antes da posição atual.
-  var startMin = Math.max(0, pos-6);
-  var startMax = Math.min(scriptNorm.length-1, pos+WINDOW);
+  var startMin = Math.max(0, pos-12);
+  var startMax = Math.min(scriptNorm.length-1, pos+24);
   for(var s=startMin; s<=startMax; s++){
-    var score=0, matchedEnd=-1, lastMatchedAt=-1, prefixRun=0, prefixBroken=false;
-    for(var i=0;i<tail.length;i++){
-      var idx=s+i;
-      if(idx>=scriptNorm.length) break;
-      if(wordsMatch(tail[i], scriptNorm[idx])){
-        score++; matchedEnd=idx; lastMatchedAt=i;
-        if(!prefixBroken) prefixRun++;
+    var i=0, j=s, score=0, matched=0, distinctive=0, gaps=0;
+    var lastMatched=-1, lastMatchedAt=-1;
+    while(i<tail.length && j<scriptNorm.length && j<s+tail.length+6){
+      if(wordsMatch(tail[i], scriptNorm[j])){
+        matched++;
+        if(isDistinctiveWord(scriptNorm[j])){ distinctive++; score+=2; }
+        else score+=1;
+        lastMatched=j; lastMatchedAt=i;
+        i++; j++;
+      } else if(i+1<tail.length && wordsMatch(tail[i+1], scriptNorm[j])){
+        i++; gaps++;              // palavra improvisada/mal ouvida
+      } else if(j+1<scriptNorm.length && wordsMatch(tail[i], scriptNorm[j+1])){
+        j++; gaps++;              // palavra do roteiro não reconhecida
       } else {
-        prefixBroken=true;
+        i++; gaps++;              // sem casamento: descarta a reconhecida
       }
     }
-    if(matchedEnd<pos) continue; // nunca volta para trás
-    // Âncora na última palavra que casou; tolera palavras finais improvisadas
-    // ou mal ouvidas quando o começo da frase casou em sequência.
+    if(lastMatched<pos) continue; // nunca volta para trás
     var trailing = tail.length-1-lastMatchedAt;
-    if(trailing>2 && !(prefixRun>=2 && score===prefixRun)) continue;
-    if(trailing>0 && score<2) continue;
-    var jump = matchedEnd - pos;
-    if(jump>WINDOW) continue;
-    var lastWord = tail[lastMatchedAt];
-    // Palavra comum sozinha não arrasta a leitura: exige contexto ou ser a atual.
-    if(score<2 && (COMMON_WORDS[lastWord] || lastWord.length<3) && matchedEnd!==pos) continue;
-    // Salto grande só com sequência confirmada.
-    if(jump>7 && score<3) continue;
-    if(jump>3 && score<2) continue;
-    var rank = score*100 - jump;
-    if(!best || rank>best.rank) best={rank:rank, end:matchedEnd};
+    var startDist = Math.max(0, s-pos);
+    if(matched===1){
+      var only = tail[lastMatchedAt];
+      if(isDistinctiveWord(only)){
+        if(lastMatched-pos>10) continue;   // longe demais p/ palavra solta
+      } else if(lastMatched!==pos){
+        continue; // comum/curta isolada só avança se for a atual
+      }
+    } else {
+      if(trailing>2 && matched<3) continue;
+      if(distinctive===0){
+        // Só palavras comuns: exige sequência exata e perto da posição.
+        if(gaps>0 || startDist>8) continue;
+      } else if(startDist>20){
+        continue;
+      }
+    }
+    // Prefere mais evidência e fim mais adiante; desempata pela
+    // ocorrência mais próxima (palavra repetida não salta para longe).
+    var rank = score*100 + lastMatched*2 - gaps*15 - trailing*10
+             - startDist*6;
+    if(!best || rank>best.rank) best={rank:rank, end:lastMatched};
   }
   if(!best) return pos;
   return Math.min(scriptNorm.length, best.end+1);
@@ -641,11 +675,13 @@ function grammarNeedsRefresh(grammar, pos){
 }
 /* Ganho adaptativo suave só para o reconhecedor (não altera o áudio
  * gravado): pico observado de 30% no teste real é baixo para o modelo.
- * Mira pico ~85%, ganho entre 1x e 4x, sem clipar (clamp na aplicação). */
+ * Mira pico ~70%, ganho entre 1x e 3x, sem clipar (clamp na aplicação).
+ * Na v2.3 o alvo de 85% com teto 4x levou o pico a 100% (clip) no
+ * teste real; 70%/3x mantém o reconhecimento sem estourar. */
 function adaptiveGain(peakEma){
   if(!peakEma || peakEma < 0.03) return 1;
-  var g = 0.85 / peakEma;
-  return Math.max(1, Math.min(4, g));
+  var g = 0.70 / peakEma;
+  return Math.max(1, Math.min(3, g));
 }
 function applyGain(samples, gain){
   var out = new Float32Array(samples.length);
@@ -711,7 +747,7 @@ var els = {
   recBadge:$("recBadge"), timer:$("timer"), countdown:$("countdown"),
   prompter:$("prompter"), track:$("track"), readingLine:$("readingLine"),
   voiceStatus:$("voiceStatus"), voiceStatusText:$("voiceStatusText"),
-  lastHeard:$("lastHeard"), progressText:$("progressText"), progressFill:$("progressFill"),
+  lastHeard:$("lastHeard"), posDiag:$("posDiag"), progressText:$("progressText"), progressFill:$("progressFill"),
   audioMeterFill:$("audioMeterFill"), audioDiag:$("audioDiag"),
   cameraDiag:$("cameraDiag"), cameraAlert:$("cameraAlert"),
   backBtn:$("backBtn"), voiceBtn:$("voiceBtn"), voiceBtnText:$("voiceBtnText"),
@@ -809,7 +845,7 @@ function renderCompat(){
   var items = [
     { ok:hasCam, title:"Câmera e microfone",
       note:hasCam ? "O navegador pede permissão ao preparar." : "Indisponível aqui. Abra no Chrome do Android, com HTTPS." },
-    { ok:!!window.Vosk, title:"Voz no aparelho durante a gravação (v2.3)",
+    { ok:!!window.Vosk, title:"Voz no aparelho durante a gravação (v2.4)",
       note:window.Vosk ? "Vosk em português ouve o mesmo áudio da gravação, restrito às palavras do seu roteiro para responder mais rápido. Modelo de 32 MB baixado uma vez." : "Biblioteca de voz não carregou (sem internet?): recarregue a página. Sem ela, avance tocando nas palavras." },
     { ok:!!SpeechRecognitionCtor, title:"Teste só de voz (Chrome)",
       note:SpeechRecognitionCtor ? "Comparação sem gravar. Exige internet e Chrome fora de aplicativo." : "Sem suporte aqui: o teste só de voz pede o Chrome do Android." },
@@ -951,6 +987,7 @@ function paintWords(){
 function setPos(newPos, animate){
   state.pos = Math.max(0, Math.min(state.wordEls.length, newPos));
   paintWords();
+  if(typeof updatePosDiag==="function") updatePosDiag();
   centerOnCurrent(animate !== false);
   maybeRefreshVoskGrammar();
 }
@@ -1304,8 +1341,27 @@ function handleTranscript(transcript, isFinal){
   if(state.pos < state.wordEls.length)
     setVoiceStatus("listening", (state.engine==="vosk" ? "Voz no aparelho (Vosk): " : "Voz do Chrome (teste): ") + "ouvindo e reconhecendo");
   var recognized = transcript.split(/\s+/).map(normalizeWord).filter(Boolean);
+  var heard = recognized.filter(function(w){ return w!=="unk"; });
+  if(heard.length) state.lastHeardWord = heard[heard.length-1];
   var newPos = advancePosition(state.scriptNorm, state.pos, recognized);
   if(newPos !== state.pos) setPos(newPos, true);
+  updatePosDiag();
+}
+/* Diagnóstico destaque x ouvido (v2.4): se o reconhecedor já ouviu
+ * adiante e o destaque ficou atrás, aparece aqui — prova onde está
+ * o atraso (casamento) em vez de culpar o modelo. Some quando bate. */
+function updatePosDiag(){
+  if(!els.posDiag) return;
+  var heard = state.lastHeardWord;
+  var current = state.pos < state.scriptNorm.length ? state.scriptNorm[state.pos] : null;
+  var prev = state.pos > 0 ? state.scriptNorm[state.pos-1] : null;
+  if(!heard || heard===current || heard===prev){ els.posDiag.textContent=""; return; }
+  var ahead = -1;
+  for(var i=state.pos;i<Math.min(state.scriptNorm.length,state.pos+24);i++){
+    if(wordsMatch(heard, state.scriptNorm[i])){ ahead=i-state.pos; break; }
+  }
+  els.posDiag.textContent = "destaque: " + (state.scriptWords[state.pos]||"fim") +
+    " · ouvido: " + heard + (ahead>0 ? " (+"+ahead+")" : "");
 }
 function launchRecognition(){
   if(!state.wantListen || state.listening || els.stage.hidden) return;
