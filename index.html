@@ -209,6 +209,10 @@
   .progress-wrap{display:flex;align-items:center;gap:10px;font-variant-numeric:tabular-nums;color:#dbe4f2}
   .progress-bar{width:100px;height:7px;border-radius:99px;background:rgba(26,34,48,.9);overflow:hidden}
   .progress-bar i{display:block;height:100%;width:0;background:var(--amber);border-radius:99px;transition:width .4s}
+  .audio-meter{display:inline-flex;align-items:center;gap:8px;color:#dbe4f2;font-variant-numeric:tabular-nums}
+  .audio-meter .bar{width:110px;height:10px;border-radius:99px;background:rgba(26,34,48,.9);border:1px solid var(--line);overflow:hidden}
+  .audio-meter .bar i{display:block;height:100%;width:0;background:var(--teal);border-radius:99px;transition:width .08s linear}
+  #audioDiag{color:var(--muted)}
 
   .controls{
     display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:8px;
@@ -268,7 +272,7 @@
   <p class="sub">Cole o roteiro, prepare a câmera e grave uma vez só: saem dois arquivos,
     o <strong>horizontal</strong> para o YouTube e o <strong>vertical</strong> para Reels e Shorts.
     Sem ajustar velocidade — pausou, o texto espera; acelerou, ele acompanha.</p>
-  <p class="sub" style="margin-top:-8px"><strong>v2 — voz no aparelho durante a gravação</strong> (Vosk em português, sem disputar o microfone). O teste só de voz continua usando o reconhecimento do Chrome.</p>
+  <p class="sub" style="margin-top:-8px"><strong>v2.1 — voz no aparelho durante a gravação, com medidor de áudio</strong> (Vosk em português, sem disputar o microfone). O teste só de voz continua usando o reconhecimento do Chrome.</p>
 
   <div class="voice-banner" id="voiceBanner" hidden role="alert">
     <strong id="voiceBannerTitle">A voz não funciona aqui dentro</strong>
@@ -385,6 +389,10 @@
   <div class="diag">
     <span class="status-pill" id="voiceStatus" role="status"><span class="pulse"></span><span id="voiceStatusText">Voz parada</span></span>
     <span id="lastHeard" aria-label="Última frase reconhecida"></span>
+    <span class="audio-meter" aria-label="Nível do microfone">
+      <span>Mic</span><span class="bar" aria-hidden="true"><i id="audioMeterFill"></i></span>
+      <span id="audioDiag">áudio aguardando</span>
+    </span>
     <span class="progress-wrap">
       <span id="progressText">0 de 0 palavras</span>
       <span class="progress-bar" aria-hidden="true"><i id="progressFill"></i></span>
@@ -561,6 +569,24 @@ function coverCrop(srcW, srcH, targetRatio){
   else { w=srcW; h=Math.round(srcW/targetRatio); }
   return { x:Math.round((srcW-w)/2), y:Math.round((srcH-h)/2), w:w, h:h };
 }
+/* Nível de um bloco PCM Float32 (-1..1): RMS e pico para o medidor. */
+function audioLevel(samples){
+  var sum=0, peak=0;
+  for(var i=0;i<samples.length;i++){
+    var v=samples[i], a=v<0?-v:v;
+    sum+=v*v; if(a>peak) peak=a;
+  }
+  return { rms: samples.length ? Math.sqrt(sum/samples.length) : 0, peak: peak };
+}
+/* Taxa que o KaldiRecognizer deve declarar: a MESMA do AudioContext que
+ * entrega os blocos. Criar sem taxa (undefined) faz o worker do
+ * vosk-browser montar o reconhecedor numa taxa e receber blocos de outra
+ * (ex.: 48000 do aparelho) — resultado: nenhum parcial, silêncio total
+ * de reconhecimento (teste real no Poco X5, 25/12/2026, v2). */
+function recognizerSampleRate(ctxRate){
+  var r = Math.round(Number(ctxRate)||0);
+  return r>=8000 && r<=192000 ? r : 16000;
+}
 /* MATCH-LOGIC-END */
 </script>
 <script>
@@ -583,6 +609,7 @@ var els = {
   prompter:$("prompter"), track:$("track"), readingLine:$("readingLine"),
   voiceStatus:$("voiceStatus"), voiceStatusText:$("voiceStatusText"),
   lastHeard:$("lastHeard"), progressText:$("progressText"), progressFill:$("progressFill"),
+  audioMeterFill:$("audioMeterFill"), audioDiag:$("audioDiag"),
   backBtn:$("backBtn"), voiceBtn:$("voiceBtn"), voiceBtnText:$("voiceBtnText"),
   prevWordBtn:$("prevWordBtn"), nextWordBtn:$("nextWordBtn"),
   recordBtn:$("recordBtn"), recordLabel:$("recordLabel"),
@@ -618,7 +645,8 @@ var state = {
   consecutiveErrors:0, lastError:null, sessionStartedAt:0, sessionHadResult:false,
   rapidEnds:0, lastFinalText:"", lastFinalAt:0,
   engine:null, voskModel:null, voskRecognizer:null, voskCtx:null,
-  voskSource:null, voskNode:null, voskLoading:null, voskReady:false
+  voskSource:null, voskNode:null, voskLoading:null, voskReady:false,
+  voskRate:0, voskSamples:0, voskChunks:0, voskPeak:0, voskPartials:0, voskDiagAt:0
 };
 
 var SpeechRecognitionCtor = window.SpeechRecognition || window.webkitSpeechRecognition || null;
@@ -674,7 +702,7 @@ function renderCompat(){
   var items = [
     { ok:hasCam, title:"Câmera e microfone",
       note:hasCam ? "O navegador pede permissão ao preparar." : "Indisponível aqui. Abra no Chrome do Android, com HTTPS." },
-    { ok:!!window.Vosk, title:"Voz no aparelho durante a gravação (v2)",
+    { ok:!!window.Vosk, title:"Voz no aparelho durante a gravação (v2.1)",
       note:window.Vosk ? "Vosk em português ouve o mesmo áudio da gravação, sem disputar o microfone. Modelo de 32 MB baixado uma vez." : "Biblioteca de voz não carregou (sem internet?): recarregue a página. Sem ela, avance tocando nas palavras." },
     { ok:!!SpeechRecognitionCtor, title:"Teste só de voz (Chrome)",
       note:SpeechRecognitionCtor ? "Comparação sem gravar. Exige internet e Chrome fora de aplicativo." : "Sem suporte aqui: o teste só de voz pede o Chrome do Android." },
@@ -1003,9 +1031,17 @@ function armVoiceWatchdog(baselineAt, context){
   state.watchdogTimer = setTimeout(function(){
     if(!state.wantListen || els.stage.hidden) return;
     if(state.lastResultAt > baselineAt) return;
-    showVoiceAlert(context === "recording"
-      ? "Gravando, mas a voz no aparelho ainda não reconheceu nenhuma palavra. Fale mais perto do celular e confira se o modelo terminou de baixar/carregar (estado da voz acima). A gravação continua; o texto pode ser avançado tocando nas palavras."
-      : "Ainda não ouvi nenhuma palavra. Se você já está falando, o microfone pode estar disputado: feche outros apps que usam o microfone, confirme que abriu no Chrome do Android (fora de aplicativo) e toque em Pausar voz e depois Ouvir voz para tentar de novo.");
+    if(state.engine === "vosk"){
+      showVoiceAlert(state.voskSamples === 0
+        ? "A voz no aparelho ainda não recebeu áudio (medidor Mic parado e 0 amostras no diagnóstico). Toque em Pausar voz e depois Ouvir voz; se continuar, feche e reabra a página no Chrome. A gravação continua; avance o texto tocando nas palavras."
+        : state.voskPeak < 0.02
+        ? "O áudio está chegando muito baixo ao reconhecedor (veja o medidor Mic). Fale mais perto do celular, sem cobrir o microfone. A gravação continua; avance o texto tocando nas palavras."
+        : "O áudio está chegando (medidor Mic mexendo), mas o modelo ainda não reconheceu nenhuma palavra. Fale pausado, perto do celular; se persistir, me mande um print com o diagnóstico de amostras. A gravação continua; avance o texto tocando nas palavras.");
+    } else {
+      showVoiceAlert(context === "recording"
+        ? "Gravando, mas ainda não reconheci nenhuma palavra. Fale mais perto do celular. A gravação continua; o texto pode ser avançado tocando nas palavras."
+        : "Ainda não ouvi nenhuma palavra. Se você já está falando, o microfone pode estar disputado: feche outros apps que usam o microfone, confirme que abriu no Chrome do Android (fora de aplicativo) e toque em Pausar voz e depois Ouvir voz para tentar de novo.");
+    }
   }, 7000);
 }
 function startListening(){
@@ -1151,7 +1187,7 @@ function stopListening(){
 }
 
 
-/* ================= Voz no aparelho (Vosk) — v2 =================
+/* ================= Voz no aparelho (Vosk) — v2.1 =================
  * Durante a gravação, o reconhecimento do Chrome disputa o microfone com
  * getUserMedia/MediaRecorder no Android e reconhece 0 palavras (teste real
  * no Poco X5, 25/12/2026: só a voz andou; gravando, 0 de 92).
@@ -1249,6 +1285,17 @@ function ensureVoskModel(fromButton){
   });
   return state.voskLoading;
 }
+function updateAudioDiag(rms){
+  if(els.audioMeterFill)
+    els.audioMeterFill.style.width = Math.min(100, Math.round((rms||0)*320)) + "%";
+  if(els.audioDiag){
+    var secs = state.voskRate ? (state.voskSamples/state.voskRate) : 0;
+    els.audioDiag.textContent = state.voskRate
+      ? Math.round(state.voskRate/1000) + " kHz · " + secs.toFixed(0) + "s de áudio · pico " +
+        Math.round(state.voskPeak*100) + "%"
+      : "áudio aguardando";
+  }
+}
 async function startVoskListening(){
   state.engine = "vosk";
   state.wantListen = true;
@@ -1264,10 +1311,26 @@ async function startVoskListening(){
   }
   if(!state.wantListen || els.stage.hidden || !state.stream) return;
   try{
+    if(!state.voskCtx){
+      var Ctx = window.AudioContext || window.webkitAudioContext;
+      state.voskCtx = new Ctx();
+    }
+    if(state.voskCtx.state === "suspended") await state.voskCtx.resume();
+    /* v2.1: o reconhecedor precisa nascer na taxa do AudioContext
+     * (tipicamente 48000 no aparelho). Na v2 ele era criado sem taxa e
+     * recebia blocos de 48 kHz declarados como outra coisa: nenhum
+     * parcial chegava, 0 palavras. Se a taxa mudar, recria. */
+    var rate = recognizerSampleRate(state.voskCtx.sampleRate);
+    if(state.voskRecognizer && state.voskRate !== rate){
+      try{ state.voskRecognizer.remove(); }catch(e){}
+      state.voskRecognizer = null;
+    }
     if(!state.voskRecognizer){
-      var rec = new model.KaldiRecognizer();
+      var rec = new model.KaldiRecognizer(rate);
+      state.voskRate = rate;
       rec.on("partialresult", function(message){
         var partial = message && message.result && message.result.partial;
+        if(partial) state.voskPartials++;
         if(partial && state.engine==="vosk" && state.wantListen)
           handleTranscript(partial, false);
       });
@@ -1278,18 +1341,26 @@ async function startVoskListening(){
       });
       state.voskRecognizer = rec;
     }
-    if(!state.voskCtx){
-      var Ctx = window.AudioContext || window.webkitAudioContext;
-      state.voskCtx = new Ctx();
-    }
-    if(state.voskCtx.state === "suspended") await state.voskCtx.resume();
     stopVoskAudio(true);
+    state.voskSamples = 0; state.voskChunks = 0;
+    state.voskPeak = 0; state.voskPartials = 0; state.voskDiagAt = 0;
+    updateAudioDiag(0);
     var source = state.voskCtx.createMediaStreamSource(state.stream);
     var node = state.voskCtx.createScriptProcessor(4096, 1, 1);
     var mute = state.voskCtx.createGain();
     mute.gain.value = 0;
     node.onaudioprocess = function(event){
       if(state.engine!=="vosk" || !state.wantListen) return;
+      var data = event.inputBuffer.getChannelData(0);
+      var level = audioLevel(data);
+      state.voskSamples += data.length;
+      state.voskChunks++;
+      if(level.peak > state.voskPeak) state.voskPeak = level.peak;
+      var now = Date.now();
+      if(now - state.voskDiagAt >= 200){
+        state.voskDiagAt = now;
+        updateAudioDiag(level.rms);
+      }
       try{ state.voskRecognizer.acceptWaveform(event.inputBuffer); }
       catch(e){ /* quadro perdido não para a leitura */ }
     };

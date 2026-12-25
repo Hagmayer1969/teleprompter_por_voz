@@ -11,8 +11,8 @@ const start = html.indexOf("/* MATCH-LOGIC-START */");
 const end = html.indexOf("/* MATCH-LOGIC-END */");
 assert(start > -1 && end > start, "marcadores da lógica não encontrados");
 const logic = html.slice(start, end);
-const { normalizeWord, advancePosition, isDuplicateFinal } =
-  new Function(logic + "; return { normalizeWord, advancePosition, isDuplicateFinal };")();
+const { normalizeWord, advancePosition, isDuplicateFinal, audioLevel, recognizerSampleRate } =
+  new Function(logic + "; return { normalizeWord, advancePosition, isDuplicateFinal, audioLevel, recognizerSampleRate };")();
 
 const script = ("Este é um roteiro de teste fale no seu ritmo sem pressa " +
   "e perceba que o texto acompanha a sua voz se você pausar ele espera")
@@ -88,6 +88,43 @@ check("roteiro inteiro termina no fim sem voltar", () => {
     }
   }
   assert.strictEqual(pos, script.length);
+});
+
+// v2.1: pipeline de áudio na taxa do aparelho (48000) chega não-silencioso
+// ao reconhecedor criado NA MESMA taxa (bug da v2: criado sem taxa).
+check("áudio 48kHz chega ao reconhecedor na mesma taxa, sem silêncio", () => {
+  const ctxRate = 48000;
+  const recRate = recognizerSampleRate(ctxRate);
+  assert.strictEqual(recRate, 48000);
+  assert.strictEqual(recognizerSampleRate(undefined), 16000);
+  assert.strictEqual(recognizerSampleRate(44100), 44100);
+  // Fala simulada: senoide 180 Hz com envelope silábico, 2 s a 48 kHz,
+  // entregue em blocos de 4096 como o ScriptProcessorNode.
+  const total = ctxRate * 2;
+  const pcm = new Float32Array(total);
+  for (let i = 0; i < total; i++) {
+    const t = i / ctxRate;
+    const env = 0.25 + 0.2 * Math.sin(2 * Math.PI * 4 * t);
+    pcm[i] = env * Math.sin(2 * Math.PI * 180 * t);
+  }
+  const received = [];
+  const recognizer = { acceptWaveform(buf) { received.push(buf); } };
+  let samples = 0, peak = 0;
+  for (let off = 0; off < total; off += 4096) {
+    const chunk = pcm.subarray(off, Math.min(off + 4096, total));
+    const level = audioLevel(chunk);
+    samples += chunk.length;
+    peak = Math.max(peak, level.peak);
+    assert(level.rms > 0.05, "bloco silencioso no pipeline");
+    recognizer.acceptWaveform({ sampleRate: ctxRate, numberOfChannels: 1,
+      getChannelData: () => chunk });
+  }
+  assert.strictEqual(samples, total);
+  assert(peak > 0.3, "pico baixo demais: " + peak);
+  assert(received.length >= 23);
+  assert(received.every(b => b.sampleRate === recRate),
+    "taxa do bloco difere da taxa declarada do reconhecedor");
+  assert.strictEqual(audioLevel(new Float32Array(4096)).rms, 0);
 });
 
 console.log(`\n${passed} testes passaram`);

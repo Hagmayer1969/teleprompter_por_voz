@@ -2,7 +2,9 @@
 
 Protótipo web de teleprompter que rola o roteiro conforme você fala, sem precisar ajustar velocidade, e grava o vídeo em dois formatos ao mesmo tempo: horizontal (1280×720) e vertical (720×1280).
 
-**v2 — voz no aparelho durante a gravação.**
+**v2.1 — voz no aparelho durante a gravação, com medidor de áudio.**
+
+Correção da v2 (teste real no Poco X5, 25/12/2026): o reconhecedor era criado sem declarar a taxa de amostragem do aparelho (tipicamente 48 kHz) e recebia os blocos de áudio nessa taxa — nenhum parcial chegava, 0 palavras. Na v2.1 ele nasce na taxa do `AudioContext` e o palco mostra um **medidor de nível do microfone** com diagnóstico (taxa, segundos de áudio processados e pico), para distinguir "áudio não chega" de "modelo não reconheceu".
 
 ## Por que a v2
 
