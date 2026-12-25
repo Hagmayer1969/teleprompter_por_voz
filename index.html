@@ -258,9 +258,10 @@
     padding-top:22px;
   }
   .voice-alert{
-    max-width:900px;margin:0 auto 8px;width:calc(100% - 24px);
-    background:rgba(96,22,27,.94);border:1px solid #a33a40;color:#ffe1e2;
-    border-radius:12px;padding:11px 14px;font-size:14.5px;line-height:1.5;
+    /* v2.9: aviso discreto, nao cobre rosto nem texto */
+    max-width:520px;margin:0 auto 6px;width:fit-content;max-width:calc(100% - 32px);
+    background:rgba(40,14,16,.82);border:1px solid rgba(163,58,64,.55);color:#ffd7d8;
+    border-radius:999px;padding:6px 14px;font-size:13px;line-height:1.4;text-align:center;
   }
   .diag{
     display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;
@@ -443,7 +444,7 @@
   <p class="sub">Cole o roteiro, prepare a câmera e grave uma vez só: saem dois arquivos,
     o <strong>horizontal</strong> para o YouTube e o <strong>vertical</strong> para Reels e Shorts.
     Sem ajustar velocidade — pausou, o texto espera; acelerou, ele acompanha.</p>
-  <p class="sub" style="margin-top:-8px"><strong>v2.8 — botão de gravar acessível e texto sem delay</strong>: os controles subiram para longe da borda inferior e da barra de navegação, com o botão de gravar maior para acertar com o polegar sem olhar. O destaque agora anda no seu ritmo entre um reconhecimento e outro (avanço preditivo): falando contínuo ele acompanha junto, pausou ele para junto. Abre direto no palco, tela limpa sem medidores (diagnóstico só pelo interruptor em Ajustes), texto móvel com posição salva, voz no aparelho com gramática do roteiro e gravação nos dois formatos.</p>
+  <p class="sub" style="margin-top:-8px"><strong>v2.9 — voz pronta antes de gravar</strong>: a gravação só começa com o reconhecedor de voz pronto e ouvindo (se ele ainda estiver carregando, o botão mostra "Preparando a voz…"), o áudio é rebaixado para 16 kHz antes do reconhecimento para não saturar o aparelho, e o aviso de "nenhuma palavra" virou discreto, sem cobrir o rosto. Antes, na v2.8 — botão de gravar acessível e texto sem delay: os controles subiram para longe da borda inferior e da barra de navegação, com o botão de gravar maior para acertar com o polegar sem olhar. O destaque agora anda no seu ritmo entre um reconhecimento e outro (avanço preditivo): falando contínuo ele acompanha junto, pausou ele para junto. Abre direto no palco, tela limpa sem medidores (diagnóstico só pelo interruptor em Ajustes), texto móvel com posição salva, voz no aparelho com gramática do roteiro e gravação nos dois formatos.</p>
 
   <div class="voice-banner" id="voiceBanner" hidden role="alert">
     <strong id="voiceBannerTitle">A voz não funciona aqui dentro</strong>
@@ -817,12 +818,52 @@ function buildGrammar(scriptWords, scriptNorm, pos){
 /* Precisa recriar o reconhecedor com janela nova? Sim quando a leitura
  * avançou 40+ palavras desde o início da janela, saiu dela (toque para
  * reposicionar) ou chegou perto do fim da janela. */
-function grammarNeedsRefresh(grammar, pos){
+function grammarNeedsRefresh(grammar, pos, total){
   if(!grammar) return true;
   if(pos < grammar.windowStart) return true;
+  /* v2.9: janela que ja cobre o fim do roteiro nunca precisa trocar.
+   * Sem isto, roteiro curto (<60 palavras) satisfazia
+   * pos >= windowEnd-20 ja na posicao 0 e o reconhecedor era
+   * recriado a cada movimento do destaque, zerando o decoder. */
+  if(total && grammar.windowEnd >= total) return false;
   if(pos >= grammar.windowEnd - 20) return true;
-  if(pos - grammar.windowStart >= 50) return true;
+  if(pos - grammar.windowStart >= 40) return true;
   return false;
+}
+/* v2.9: rebaixa o audio do aparelho (tipicamente 48 kHz) para os
+ * 16 kHz do modelo ANTES de enviar ao worker. O reconhecedor nasce
+ * declarado em 16000 e recebe blocos de 16 kHz: um terco das
+ * amostras para o WASM processar sob carga (dois encoders + camera),
+ * sem perder reconhecimento (provado com fala pt-BR no pipeline). */
+function resampleToRate(samples, fromRate, toRate){
+  if(!samples || !samples.length || !fromRate || fromRate === toRate)
+    return samples;
+  var ratio = fromRate / toRate;
+  var outLen = Math.floor(samples.length / ratio);
+  var out = new Float32Array(outLen);
+  for(var i=0;i<outLen;i++){
+    var start = Math.floor(i * ratio);
+    var end = Math.min(samples.length, Math.floor((i+1) * ratio));
+    var sum = 0, n = 0;
+    for(var j=start;j<end;j++){ sum += samples[j]; n++; }
+    out[i] = n ? sum/n : 0;
+  }
+  return out;
+}
+/* Acumula amostras ate o tamanho de envio: menos mensagens ao worker
+ * (cada uma tem custo e log na biblioteca) sem atrasar o parcial. */
+function createChunkAccumulator(targetSize){
+  var buf = [];
+  return {
+    push: function(samples){
+      for(var i=0;i<samples.length;i++) buf.push(samples[i]);
+      var chunks = [];
+      while(buf.length >= targetSize)
+        chunks.push(new Float32Array(buf.splice(0, targetSize)));
+      return chunks;
+    },
+    pending: function(){ return buf.length; }
+  };
 }
 /* Ganho adaptativo suave só para o reconhecedor (não altera o áudio
  * gravado): pico observado de 30% no teste real é baixo para o modelo.
@@ -1066,7 +1107,8 @@ var state = {
   consecutiveErrors:0, lastError:null, sessionStartedAt:0, sessionHadResult:false,
   rapidEnds:0, lastFinalText:"", lastFinalAt:0,
   engine:null, voskModel:null, voskRecognizer:null, voskCtx:null,
-  voskSource:null, voskNode:null, voskLoading:null, voskReady:false,
+  voskSource:null, voskNode:null, voskMute:null, voskLoading:null, voskReady:false,
+  voskStartGen:0, voskListeningReady:false, voskGrammarFailed:false, voskAccum:null,
   voskRate:0, voskSamples:0, voskChunks:0, voskPeak:0, voskPartials:0, voskDiagAt:0,
   voskGrammar:null, voskGain:1, voskPeakEma:0, voskLastChunkAt:0, voskLagMs:0,
   camDiagInt:null, camLastTime:-1, camLastFrameAt:0, camBadSince:0,
@@ -1140,7 +1182,7 @@ function renderCompat(){
       note:(window.MediaRecorder && hasCanvasStream)
         ? "Este navegador grava em " + (mime.indexOf("mp4")>-1 ? "MP4" : "WebM") + "."
         : "Gravação não suportada neste navegador." },
-    { ok:("serviceWorker" in navigator), title:"Aplicativo instalável e offline (v2.8)",
+    { ok:("serviceWorker" in navigator), title:"Aplicativo instalável e offline (v2.9)",
       note:("serviceWorker" in navigator)
         ? (isStandaloneApp() ? "Rodando como aplicativo instalado." : "Dá para instalar pelo botão abaixo ou pelo menu do Chrome; depois da primeira visita abre offline.")
         : "Este navegador não instala aplicativo nem guarda a página offline." },
@@ -1785,10 +1827,10 @@ function armVoiceWatchdog(baselineAt, context){
     if(state.lastResultAt > baselineAt) return;
     if(state.engine === "vosk"){
       showVoiceAlert(state.voskSamples === 0
-        ? "A voz no aparelho ainda não recebeu áudio. Em Ajustes, toque em Pausar voz e depois Ouvir voz; se continuar, feche e reabra o aplicativo. A gravação continua; avance o texto tocando nas palavras."
+        ? "Voz ainda sem áudio — em Ajustes, pause e ouça de novo."
         : state.voskPeak < 0.02
-        ? "O áudio está chegando muito baixo ao reconhecedor. Fale mais perto do celular, sem cobrir o microfone. A gravação continua; avance o texto tocando nas palavras."
-        : "O áudio está chegando, mas o modelo ainda não reconheceu nenhuma palavra. Fale pausado, perto do celular. A gravação continua; avance o texto tocando nas palavras.");
+        ? "Áudio muito baixo — fale mais perto do celular."
+        : "Ainda não ouvi palavras — fale pausado, perto do celular.");
     } else {
       showVoiceAlert(context === "recording"
         ? "Gravando, mas ainda não reconheci nenhuma palavra. Fale mais perto do celular. A gravação continua; o texto pode ser avançado tocando nas palavras."
@@ -2080,6 +2122,20 @@ function ensureVoskModel(fromButton){
     }
     state.voskModel = model;
     state.voskReady = true;
+    /* v2.9: erro de criacao do reconhecedor acontece no worker e
+     * volta como mensagem {error} — o try/catch da pagina nunca via,
+     * e o reconhecedor ficava mudo (audio chegando, 0 palavras).
+     * Se a gramatica falhar, recria com vocabulario aberto uma vez. */
+    if(model.worker && model.worker.addEventListener){
+      model.worker.addEventListener("message", function(ev){
+        var d = ev && ev.data;
+        if(d && d.error && state.engine === "vosk" && state.wantListen &&
+           state.voskGrammar && !state.voskGrammarFailed){
+          state.voskGrammarFailed = true;
+          startVoskListening();
+        }
+      });
+    }
     if(els.voskBtn){
       els.voskBtn.disabled = false;
       els.voskBtn.textContent = "Voz no aparelho pronta ✓ (modelo guardado neste aparelho)";
@@ -2117,15 +2173,28 @@ function updateAudioDiag(rms){
 function createVoskRecognizer(model, rate){
   var grammar = buildGrammar(state.scriptWords, state.scriptNorm, state.pos);
   var rec;
-  try{
-    rec = new model.KaldiRecognizer(rate, grammar.grammar);
-    state.voskGrammar = grammar;
-  }catch(e){
+  if(state.voskGrammarFailed){
     rec = new model.KaldiRecognizer(rate);
     state.voskGrammar = null;
+  } else {
+    try{
+      rec = new model.KaldiRecognizer(rate, grammar.grammar);
+      state.voskGrammar = grammar;
+    }catch(e){
+      rec = new model.KaldiRecognizer(rate);
+      state.voskGrammar = null;
+    }
   }
   state.voskRate = rate;
+  /* A biblioteca entrega TODAS as mensagens de reconhecedor a todos
+   * os handlers ja registrados; filtrar pelo id evita parcial de
+   * reconhecedor antigo (recriado) entrar duplicado. */
+  function mine(message){
+    return !message || !message.recognizerId || !rec.id ||
+           message.recognizerId === rec.id;
+  }
   rec.on("partialresult", function(message){
+    if(!mine(message)) return;
     var partial = message && message.result && message.result.partial;
     if(partial){
       state.voskPartials++;
@@ -2138,6 +2207,7 @@ function createVoskRecognizer(model, rate){
       handleTranscript(partial, false);
   });
   rec.on("result", function(message){
+    if(!mine(message)) return;
     var text = message && message.result && message.result.text;
     if(text && state.engine==="vosk" && state.wantListen)
       handleTranscript(text, true);
@@ -2150,7 +2220,8 @@ function createVoskRecognizer(model, rate){
 function maybeRefreshVoskGrammar(){
   if(state.engine!=="vosk" || !state.wantListen) return;
   if(!state.voskModel || !state.voskRecognizer || !state.voskRate) return;
-  if(!grammarNeedsRefresh(state.voskGrammar, state.pos)) return;
+  if(!state.voskGrammar) return; /* vocabulario aberto: nada a trocar */
+  if(!grammarNeedsRefresh(state.voskGrammar, state.pos, state.scriptNorm.length)) return;
   var old = state.voskRecognizer;
   try{
     state.voskRecognizer = createVoskRecognizer(state.voskModel, state.voskRate);
@@ -2158,57 +2229,74 @@ function maybeRefreshVoskGrammar(){
   }catch(e){ state.voskRecognizer = old; }
 }
 async function startVoskListening(){
+  /* v2.9 — inicializacao UNICA com geracao. Antes, abertura
+   * automatica + fechar o painel com roteiro novo (ou gravar durante
+   * o carregamento) chamavam esta funcao em paralelo: cada chamada
+   * criava seu no de audio e a referencia da anterior se perdia,
+   * deixando no orfao alimentando o reconhecedor com blocos
+   * duplicados; e a gravacao podia comecar antes de o reconhecedor
+   * existir. Agora so a chamada mais recente monta o caminho de
+   * audio, e quem grava espera voskListeningReady. */
+  var gen = ++state.voskStartGen;
   state.engine = "vosk";
   state.wantListen = true;
+  state.voskListeningReady = false;
   setVoiceStatus("listening", "Voz no aparelho: preparando…");
   var model;
   try{
     model = await ensureVoskModel(false);
   }catch(err){
+    if(gen !== state.voskStartGen) return false;
     state.wantListen = false;
     setVoiceStatus("error", "Voz no aparelho não carregou");
-    showVoiceAlert("Não deu para baixar/carregar a voz no aparelho ("+(err.message||err)+"). Confira a internet (são 32 MB na primeira vez) e toque em Ouvir voz para tentar de novo. A gravação funciona sem ela; avance o texto tocando nas palavras.");
-    return;
+    showVoiceAlert("Voz no aparelho não carregou — confira a internet e tente em Ajustes.");
+    return false;
   }
-  if(!state.wantListen || els.stage.hidden || !state.stream) return;
+  if(gen !== state.voskStartGen) return false;
+  if(!state.wantListen || els.stage.hidden || !state.stream) return false;
   try{
     if(!state.voskCtx){
       var Ctx = window.AudioContext || window.webkitAudioContext;
       state.voskCtx = new Ctx();
     }
-    if(state.voskCtx.state === "suspended") await state.voskCtx.resume();
-    /* v2.1: o reconhecedor precisa nascer na taxa do AudioContext
-     * (tipicamente 48000 no aparelho). Na v2 ele era criado sem taxa e
-     * recebia blocos de 48 kHz declarados como outra coisa: nenhum
-     * parcial chegava, 0 palavras. Se a taxa mudar, recria. */
-    var rate = recognizerSampleRate(state.voskCtx.sampleRate);
+    if(state.voskCtx.state === "suspended"){
+      /* resume() sem gesto pode nunca resolver: nao travar nisso. */
+      await Promise.race([
+        state.voskCtx.resume(),
+        new Promise(function(r){ setTimeout(r, 1500); })
+      ]);
+    }
+    if(gen !== state.voskStartGen) return false;
+    if(!state.wantListen || !state.stream) return false;
+    /* Reconhecedor declarado em 16 kHz (taxa do modelo); o audio do
+     * aparelho e rebaixado antes do envio (resampleToRate). */
+    var ctxRate = recognizerSampleRate(state.voskCtx.sampleRate);
     if(state.voskRecognizer){
       try{ state.voskRecognizer.remove(); }catch(e){}
       state.voskRecognizer = null;
     }
-    state.voskRecognizer = createVoskRecognizer(model, rate);
+    state.voskRecognizer = createVoskRecognizer(model, 16000);
     stopVoskAudio(true);
     state.voskSamples = 0; state.voskChunks = 0;
     state.voskPeak = 0; state.voskPartials = 0; state.voskDiagAt = 0;
     state.voskGain = 1; state.voskPeakEma = 0; state.voskLagMs = 0; state.voskLastChunkAt = 0;
+    state.voskAccum = createChunkAccumulator(1024);
     updateAudioDiag(0);
     var source = state.voskCtx.createMediaStreamSource(state.stream);
-    /* v2.8: buffer 1024 (~21 ms a 48 kHz) — parciais mais
-     * frequentes que os 2048 anteriores, sem custo relevante. */
-    var node = state.voskCtx.createScriptProcessor(1024, 1, 1);
+    /* Buffer de volta a 2048 (o da v2.2-v2.4, que reconhecia): os
+     * 1024 da v2.8 dobraram as mensagens ao worker sob carga. */
+    var node = state.voskCtx.createScriptProcessor(2048, 1, 1);
     var mute = state.voskCtx.createGain();
     mute.gain.value = 0;
     node.onaudioprocess = function(event){
       if(state.engine!=="vosk" || !state.wantListen) return;
+      if(gen !== state.voskStartGen) return; /* no de geracao antiga */
       var data = event.inputBuffer.getChannelData(0);
       var level = audioLevel(data);
       predictorNoteVoice(state.predictor, level.rms, Date.now());
       state.voskSamples += data.length;
       state.voskChunks++;
       if(level.peak > state.voskPeak) state.voskPeak = level.peak;
-      /* Ganho adaptativo suave só para o reconhecedor: o pico real
-       * observado foi 30%, baixo para o modelo. O áudio gravado é o
-       * stream original, sem esse ganho. */
       if(level.peak > 0.03)
         state.voskPeakEma = state.voskPeakEma
           ? Math.max(level.peak, state.voskPeakEma*0.995) : level.peak;
@@ -2221,11 +2309,11 @@ async function startVoskListening(){
         updateAudioDiag(level.rms);
       }
       try{
-        if(state.voskRecognizer.acceptWaveformFloat)
-          state.voskRecognizer.acceptWaveformFloat(
-            applyGain(data, state.voskGain), state.voskRate);
-        else
-          state.voskRecognizer.acceptWaveform(event.inputBuffer);
+        var gained = applyGain(data, state.voskGain);
+        var down = resampleToRate(gained, ctxRate, 16000);
+        var chunks = state.voskAccum.push(down);
+        for(var i=0;i<chunks.length;i++)
+          state.voskRecognizer.acceptWaveformFloat(chunks[i], 16000);
       }catch(e){ /* quadro perdido não para a leitura */ }
     };
     source.connect(node);
@@ -2233,14 +2321,20 @@ async function startVoskListening(){
     mute.connect(state.voskCtx.destination);
     state.voskSource = source;
     state.voskNode = node;
+    state.voskMute = mute;
+    state.voskListeningReady = true;
     startPredictor();
     setVoiceStatus("listening", "Voz no aparelho (Vosk): " +
       (state.heardAny ? "ouvindo e reconhecendo" : "ouvindo… fale no seu ritmo"));
     if(!state.heardAny) armVoiceWatchdog(Date.now(), state.recording ? "recording" : "start");
+    return true;
   }catch(err){
+    if(gen !== state.voskStartGen) return false;
     state.wantListen = false;
+    state.voskListeningReady = false;
     setVoiceStatus("error", "Voz no aparelho não iniciou");
-    showVoiceAlert("A voz no aparelho não iniciou ("+(err.message||err)+"). Toque em Ouvir voz para tentar de novo; a gravação segue e o texto pode ser avançado tocando nas palavras.");
+    showVoiceAlert("Voz no aparelho não iniciou — tente Ouvir voz em Ajustes.");
+    return false;
   }
 }
 function stopVoskAudio(keepWant){
@@ -2252,6 +2346,11 @@ function stopVoskAudio(keepWant){
     try{ state.voskSource.disconnect(); }catch(e){}
     state.voskSource = null;
   }
+  if(state.voskMute){
+    try{ state.voskMute.disconnect(); }catch(e){}
+    state.voskMute = null;
+  }
+  if(!keepWant) state.voskListeningReady = false;
   if(!keepWant && state.engine === "vosk"){
     state.engine = null;
     state.wantListen = false;
@@ -2300,10 +2399,30 @@ function stampName(prefix, ext){
     "-"+p(d.getHours())+p(d.getMinutes())+p(d.getSeconds())+"."+ext;
 }
 
-function onRecordPressed(){
+async function onRecordPressed(){
   if(state.countingDown){ cancelCountdown(); return; }
   if(state.recording){ stopRecording(false); return; }
   if(!state.stream || state.voiceTest){ prepare(false); return; }
+  /* v2.9: so grava com o reconhecedor pronto e ouvindo. Se ainda
+   * esta carregando (abertura, roteiro novo), espera aqui — com
+   * aviso no botao — em vez de gravar mudo para a voz. Teto de
+   * espera: se a voz nao ficar pronta, grava mesmo assim. */
+  if(!state.voskListeningReady){
+    var label = els.recordLabel.textContent;
+    els.recordLabel.textContent = "Preparando a voz…";
+    els.recordBtn.disabled = true;
+    try{
+      await Promise.race([
+        startVoskListening(),
+        new Promise(function(r){ setTimeout(r, 15000); })
+      ]);
+    }catch(e){}
+    els.recordBtn.disabled = false;
+    els.recordLabel.textContent = label;
+    if(state.recording || state.countingDown) return;
+    if(!state.voskListeningReady)
+      showVoiceAlert("Voz ainda preparando — gravando sem acompanhamento por enquanto.");
+  }
   if(els.countdownCheck.checked) runCountdown(startRecording);
   else startRecording();
 }

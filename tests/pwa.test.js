@@ -51,7 +51,7 @@ test("PNGs gerados têm assinatura e dimensões certas", () => {
   }
 });
 
-test("página liga manifest, tema e marcador v2.8", () => {
+test("página liga manifest, tema e marcador v2.9", () => {
   assert.ok(index.includes('<link rel="manifest" href="manifest.webmanifest">'));
   assert.ok(index.includes('<meta name="theme-color" content="#0b0e13">'));
   assert.ok(index.includes("v2.8 — botão de gravar acessível"));

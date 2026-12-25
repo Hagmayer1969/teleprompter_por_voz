@@ -15,8 +15,9 @@ const { normalizeWord, advancePosition, isDuplicateFinal, audioLevel, recognizer
         buildGrammar, grammarNeedsRefresh, adaptiveGain, applyGain,
         shouldDrawFrame, frameLuminance, previewHealth,
         createPredictor, predictorReset, predictorNoteVoice,
-        predictorNoteConfirmation, predictedDisplayPos } =
-  new Function(logic + "; return { normalizeWord, advancePosition, isDuplicateFinal, audioLevel, recognizerSampleRate, buildGrammar, grammarNeedsRefresh, adaptiveGain, applyGain, shouldDrawFrame, frameLuminance, previewHealth, createPredictor, predictorReset, predictorNoteVoice, predictorNoteConfirmation, predictedDisplayPos };")();
+        predictorNoteConfirmation, predictedDisplayPos,
+        resampleToRate, createChunkAccumulator } =
+  new Function(logic + "; return { normalizeWord, advancePosition, isDuplicateFinal, audioLevel, recognizerSampleRate, buildGrammar, grammarNeedsRefresh, adaptiveGain, applyGain, shouldDrawFrame, frameLuminance, previewHealth, createPredictor, predictorReset, predictorNoteVoice, predictorNoteConfirmation, predictedDisplayPos, resampleToRate, createChunkAccumulator };")();
 
 const script = ("Este é um roteiro de teste fale no seu ritmo sem pressa " +
   "e perceba que o texto acompanha a sua voz se você pausar ele espera")
@@ -329,6 +330,30 @@ check("predição: nunca passa do fim do roteiro", () => {
   predictorNoteConfirmation(pred, 92, 2000);
   predictorNoteVoice(pred, 0.06, 2900);
   assert.strictEqual(predictedDisplayPos(pred, 92, 92, 3000, 92), 92);
+});
+
+check("v2.9: roteiro curto nao recria reconhecedor em loop", () => {
+  const words = "aqui é o edson tem gente que ama tanto a igreja".split(" ");
+  const norms = words.map(normalizeWord);
+  const g = buildGrammar(words, norms, 0);
+  assert.strictEqual(g.windowEnd, words.length);
+  assert.strictEqual(grammarNeedsRefresh(g, 0, words.length), false);
+  assert.strictEqual(grammarNeedsRefresh(g, 5, words.length), false);
+});
+check("v2.9: rebaixamento 48k->16k preserva duracao e nivel", () => {
+  const src = new Float32Array(4800).fill(0.3);
+  const out = resampleToRate(src, 48000, 16000);
+  assert.strictEqual(out.length, 1600);
+  assert.ok(Math.abs(out[0] - 0.3) < 1e-6);
+  assert.strictEqual(resampleToRate(src, 16000, 16000), src);
+});
+check("v2.9: acumulador entrega blocos de envio completos", () => {
+  const acc = createChunkAccumulator(1024);
+  assert.strictEqual(acc.push(new Float32Array(683)).length, 0);
+  const chunks = acc.push(new Float32Array(683));
+  assert.strictEqual(chunks.length, 1);
+  assert.strictEqual(chunks[0].length, 1024);
+  assert.strictEqual(acc.pending(), 342);
 });
 
 console.log(`\n${passed} testes passaram`);
