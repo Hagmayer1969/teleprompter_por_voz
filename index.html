@@ -6,6 +6,7 @@
 <meta name="color-scheme" content="dark">
 <link rel="icon" href="data:,">
 <title>Teleprompter por voz</title>
+<script src="https://cdn.jsdelivr.net/npm/vosk-browser@0.0.5/dist/vosk.js"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700;800&family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet">
@@ -267,6 +268,7 @@
   <p class="sub">Cole o roteiro, prepare a câmera e grave uma vez só: saem dois arquivos,
     o <strong>horizontal</strong> para o YouTube e o <strong>vertical</strong> para Reels e Shorts.
     Sem ajustar velocidade — pausou, o texto espera; acelerou, ele acompanha.</p>
+  <p class="sub" style="margin-top:-8px"><strong>v2 — voz no aparelho durante a gravação</strong> (Vosk em português, sem disputar o microfone). O teste só de voz continua usando o reconhecimento do Chrome.</p>
 
   <div class="voice-banner" id="voiceBanner" hidden role="alert">
     <strong id="voiceBannerTitle">A voz não funciona aqui dentro</strong>
@@ -330,6 +332,11 @@
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/></svg>
       Testar só a voz (sem câmera)
     </button>
+    <button class="btn secondary" id="voskBtn" type="button">Baixar voz no aparelho (32 MB, só na primeira vez)</button>
+    <p id="voskNote" style="color:var(--muted);font-size:14px;line-height:1.5;margin:8px 0 0">
+      Durante a gravação quem ouve é o reconhecedor <strong>no aparelho</strong> (modelo Vosk em português),
+      alimentado pelo mesmo áudio do vídeo — sem disputar o microfone com a gravação e sem enviar sua voz para servidor.
+      Baixe uma vez no Wi-Fi; depois fica guardado neste aparelho.</p>
   </div>
 
   <ol class="steps">
@@ -340,9 +347,9 @@
   </ol>
 
   <p class="privacy">O roteiro e os vídeos ficam só neste aparelho — nada é enviado para servidor.
-    A exceção é o reconhecimento de voz: no Chrome ele processa sua voz no serviço do Google,
-    por isso precisa de internet e só funciona no <strong>Chrome do Android, fora de aplicativo</strong> —
-    dentro de aplicativo (WebView) a câmera grava, mas a voz não é reconhecida e o texto não anda.
+    Na gravação, o reconhecimento roda <strong>no aparelho</strong> (Vosk, modelo em português de 32 MB baixado uma vez).
+    Só o modo <strong>Testar só a voz</strong> usa o reconhecimento do Chrome, que processa sua voz no serviço do Google,
+    precisa de internet e só funciona no <strong>Chrome do Android, fora de aplicativo</strong>.
     Sem reconhecimento, dá para avançar o texto tocando nas palavras ou nos botões.</p>
 </main>
 
@@ -354,7 +361,7 @@
       <div class="camera-placeholder" id="cameraPlaceholder" hidden>
         <strong>Teste de voz — sem câmera</strong>
         Fale o roteiro em voz alta e veja a palavra destacada andar.
-        Se andar aqui, o reconhecimento está bom e o problema era a gravação disputando o microfone.
+        Este teste usa a voz do Chrome. Na gravação, quem ouve é a voz no aparelho (Vosk), pelo mesmo áudio do vídeo.
       </div>
       <div class="shade" id="shadeL"></div>
       <div class="shade" id="shadeR"></div>
@@ -566,7 +573,7 @@ var els = {
   fontRange:$("fontRange"), fontOut:$("fontOut"), countdownCheck:$("countdownCheck"),
   compatList:$("compatList"), prepareBtn:$("prepareBtn"), editError:$("editError"),
   voiceBanner:$("voiceBanner"), voiceBannerTitle:$("voiceBannerTitle"),
-  voiceBannerText:$("voiceBannerText"), testVoiceBtn:$("testVoiceBtn"),
+  voiceBannerText:$("voiceBannerText"), testVoiceBtn:$("testVoiceBtn"), voskBtn:$("voskBtn"), voskNote:$("voskNote"),
   opacityRange:$("opacityRange"), opacityOut:$("opacityOut"),
   stageOpacityRange:$("stageOpacityRange"), cameraPlaceholder:$("cameraPlaceholder"),
   voiceAlert:$("voiceAlert"),
@@ -609,7 +616,9 @@ var state = {
   wakeLock:null, guideOn:true, urls:[], mimeType:"", ext:"webm",
   voiceTest:false, heardAny:false, lastResultAt:0, watchdogTimer:null,
   consecutiveErrors:0, lastError:null, sessionStartedAt:0, sessionHadResult:false,
-  rapidEnds:0, lastFinalText:"", lastFinalAt:0
+  rapidEnds:0, lastFinalText:"", lastFinalAt:0,
+  engine:null, voskModel:null, voskRecognizer:null, voskCtx:null,
+  voskSource:null, voskNode:null, voskLoading:null, voskReady:false
 };
 
 var SpeechRecognitionCtor = window.SpeechRecognition || window.webkitSpeechRecognition || null;
@@ -665,8 +674,10 @@ function renderCompat(){
   var items = [
     { ok:hasCam, title:"Câmera e microfone",
       note:hasCam ? "O navegador pede permissão ao preparar." : "Indisponível aqui. Abra no Chrome do Android, com HTTPS." },
-    { ok:!!SpeechRecognitionCtor, title:"Reconhecimento de voz em português",
-      note:SpeechRecognitionCtor ? "O texto segue a sua fala. Exige internet e Chrome fora de aplicativo." : "Sem suporte aqui (dentro de aplicativo/WebView não funciona): abra no Chrome do Android. Sem ele, avance tocando nas palavras." },
+    { ok:!!window.Vosk, title:"Voz no aparelho durante a gravação (v2)",
+      note:window.Vosk ? "Vosk em português ouve o mesmo áudio da gravação, sem disputar o microfone. Modelo de 32 MB baixado uma vez." : "Biblioteca de voz não carregou (sem internet?): recarregue a página. Sem ela, avance tocando nas palavras." },
+    { ok:!!SpeechRecognitionCtor, title:"Teste só de voz (Chrome)",
+      note:SpeechRecognitionCtor ? "Comparação sem gravar. Exige internet e Chrome fora de aplicativo." : "Sem suporte aqui: o teste só de voz pede o Chrome do Android." },
     { ok:!!(window.MediaRecorder && hasCanvasStream), title:"Gravação nos dois formatos",
       note:(window.MediaRecorder && hasCanvasStream)
         ? "Este navegador grava em " + (mime.indexOf("mp4")>-1 ? "MP4" : "WebM") + "."
@@ -882,7 +893,7 @@ function prepare(){
       layoutGuide();
       setPos(0, false);
     });
-    startListening();
+    startVoskListening();
   }).catch(function(err){
     showEditError(cameraErrorMessage(err));
   }).then(function(){
@@ -931,6 +942,7 @@ function startVoiceTest(){
 function leaveStage(){
   stopRecording(true);
   stopListening();
+  stopVoskAudio();
   clearVoiceAlert();
   state.voiceTest = false;
   els.stage.classList.remove("voice-test");
@@ -992,11 +1004,12 @@ function armVoiceWatchdog(baselineAt, context){
     if(!state.wantListen || els.stage.hidden) return;
     if(state.lastResultAt > baselineAt) return;
     showVoiceAlert(context === "recording"
-      ? "Gravando, mas nenhuma palavra foi reconhecida nos últimos segundos. Se você está falando, o microfone pode estar disputado: feche outros apps que usam o microfone e confirme que abriu no Chrome do Android, fora de aplicativo. A gravação continua; o texto pode ser avançado tocando nas palavras."
+      ? "Gravando, mas a voz no aparelho ainda não reconheceu nenhuma palavra. Fale mais perto do celular e confira se o modelo terminou de baixar/carregar (estado da voz acima). A gravação continua; o texto pode ser avançado tocando nas palavras."
       : "Ainda não ouvi nenhuma palavra. Se você já está falando, o microfone pode estar disputado: feche outros apps que usam o microfone, confirme que abriu no Chrome do Android (fora de aplicativo) e toque em Pausar voz e depois Ouvir voz para tentar de novo.");
   }, 7000);
 }
 function startListening(){
+  state.engine = "chrome";
   if(!SpeechRecognitionCtor){
     state.wantListen = false;
     setVoiceStatus("error", "Sem reconhecimento de voz neste navegador — abra no Chrome do Android");
@@ -1006,7 +1019,7 @@ function startListening(){
   state.wantListen = true;
   state.lastError = null;
   launchRecognition();
-  setVoiceStatus("listening", state.heardAny ? "Ouvindo e reconhecendo" : "Ouvindo… fale no seu ritmo");
+  setVoiceStatus("listening", "Voz do Chrome (teste): " + (state.heardAny ? "ouvindo e reconhecendo" : "ouvindo… fale no seu ritmo"));
   if(!state.heardAny) armVoiceWatchdog(Date.now(), "start");
 }
 function handleTranscript(transcript, isFinal){
@@ -1024,7 +1037,7 @@ function handleTranscript(transcript, isFinal){
   clearVoiceAlert();
   els.lastHeard.textContent = "\u201c" + transcript + "\u201d";
   if(state.pos < state.wordEls.length)
-    setVoiceStatus("listening", "Ouvindo e reconhecendo");
+    setVoiceStatus("listening", (state.engine==="vosk" ? "Voz no aparelho (Vosk): " : "Voz do Chrome (teste): ") + "ouvindo e reconhecendo");
   var recognized = transcript.split(/\s+/).map(normalizeWord).filter(Boolean);
   var newPos = advancePosition(state.scriptNorm, state.pos, recognized);
   if(newPos !== state.pos) setPos(newPos, true);
@@ -1125,6 +1138,7 @@ function launchRecognition(){
   }
 }
 function stopListening(){
+  if(state.engine === "chrome") state.engine = null;
   state.wantListen = false;
   clearTimeout(state.restartTimer);
   clearTimeout(state.watchdogTimer);
@@ -1134,6 +1148,179 @@ function stopListening(){
   }
   state.listening = false;
   setVoiceStatus("", "Voz pausada — toque em Ouvir voz para retomar");
+}
+
+
+/* ================= Voz no aparelho (Vosk) — v2 =================
+ * Durante a gravação, o reconhecimento do Chrome disputa o microfone com
+ * getUserMedia/MediaRecorder no Android e reconhece 0 palavras (teste real
+ * no Poco X5, 25/12/2026: só a voz andou; gravando, 0 de 92).
+ * Aqui quem ouve é o Vosk (WASM) alimentado pelo MESMO stream da gravação:
+ * um único microfone, sem disputa, sem enviar voz para servidor.
+ * Modelo: vosk-model-small-pt-0.3 (Alpha Cephei, Apache 2.0), 32 MB,
+ * baixado uma vez e guardado no Cache Storage do aparelho.
+ */
+var VOSK_MODEL_URL = "https://huggingface.co/Andesprit/vosk-small/resolve/main/vosk-model-small-pt-0.3.tar.gz";
+var VOSK_MODEL_BYTES = 32358832;
+var VOSK_MODEL_SHA256 = "d7c0e5abc0a0f7457d511fd4e12bc8e9be1fc1e21893beb77189c28e5adcca4e";
+var VOSK_CACHE = "teleprompter-vosk-v2";
+
+function voskProgress(pct, note){
+  var label = pct===null ? note : note + " " + pct + "%";
+  if(els.voskBtn) els.voskBtn.textContent = label;
+  if(!els.stage.hidden) setVoiceStatus("listening", "Voz no aparelho: " + label);
+}
+async function fetchVoskModelBlob(){
+  if(window.caches){
+    try{
+      var cache = await caches.open(VOSK_CACHE);
+      var hit = await cache.match(VOSK_MODEL_URL);
+      if(hit){
+        voskProgress(null, "Voz no aparelho já baixada — carregando…");
+        return await hit.blob();
+      }
+    }catch(e){ /* cache indisponível: baixa direto */ }
+  }
+  voskProgress(0, "Baixando voz em português (32 MB)…");
+  var resp = await fetch(VOSK_MODEL_URL);
+  if(!resp.ok || !resp.body) throw new Error("download do modelo falhou ("+resp.status+")");
+  var reader = resp.body.getReader();
+  var chunks = [], received = 0;
+  while(true){
+    var part = await reader.read();
+    if(part.done) break;
+    chunks.push(part.value);
+    received += part.value.length;
+    voskProgress(Math.min(99, Math.round(received/VOSK_MODEL_BYTES*100)),
+      "Baixando voz em português (32 MB)…");
+  }
+  var blob = new Blob(chunks, {type:"application/gzip"});
+  if(blob.size !== VOSK_MODEL_BYTES)
+    throw new Error("modelo incompleto ("+blob.size+" de "+VOSK_MODEL_BYTES+" bytes)");
+  if(window.crypto && crypto.subtle){
+    var digest = await crypto.subtle.digest("SHA-256", await blob.arrayBuffer());
+    var hex = Array.from(new Uint8Array(digest)).map(function(b){
+      return b.toString(16).padStart(2,"0"); }).join("");
+    if(hex !== VOSK_MODEL_SHA256) throw new Error("modelo baixado não confere (SHA-256)");
+  }
+  if(window.caches){
+    try{
+      var cache2 = await caches.open(VOSK_CACHE);
+      await cache2.put(VOSK_MODEL_URL, new Response(blob.slice(0),
+        {headers:{"Content-Type":"application/gzip"}}));
+    }catch(e){ /* sem cache: baixa de novo na próxima */ }
+  }
+  return blob;
+}
+function ensureVoskModel(fromButton){
+  if(state.voskReady && state.voskModel) return Promise.resolve(state.voskModel);
+  if(state.voskLoading) return state.voskLoading;
+  if(!window.Vosk || !Vosk.createModel){
+    var msg = "A biblioteca de voz no aparelho não carregou. Confira a internet e recarregue a página.";
+    if(fromButton) showEditError(msg);
+    return Promise.reject(new Error(msg));
+  }
+  if(els.voskBtn) els.voskBtn.disabled = true;
+  state.voskLoading = (async function(){
+    var blob = await fetchVoskModelBlob();
+    voskProgress(null, "Carregando voz no aparelho…");
+    var url = URL.createObjectURL(blob);
+    try{
+      var model = await Vosk.createModel(url);
+    } finally {
+      setTimeout(function(){ URL.revokeObjectURL(url); }, 5000);
+    }
+    state.voskModel = model;
+    state.voskReady = true;
+    if(els.voskBtn){
+      els.voskBtn.disabled = false;
+      els.voskBtn.textContent = "Voz no aparelho pronta ✓ (modelo guardado neste aparelho)";
+    }
+    if(els.voskNote) els.voskNote.textContent =
+      "Voz no aparelho pronta: na gravação o texto acompanha sua fala pelo mesmo áudio do vídeo, sem internet e sem enviar voz para servidor.";
+    return model;
+  })().catch(function(err){
+    state.voskLoading = null;
+    if(els.voskBtn){
+      els.voskBtn.disabled = false;
+      els.voskBtn.textContent = "Baixar voz no aparelho (32 MB, só na primeira vez)";
+    }
+    throw err;
+  });
+  return state.voskLoading;
+}
+async function startVoskListening(){
+  state.engine = "vosk";
+  state.wantListen = true;
+  setVoiceStatus("listening", "Voz no aparelho: preparando…");
+  var model;
+  try{
+    model = await ensureVoskModel(false);
+  }catch(err){
+    state.wantListen = false;
+    setVoiceStatus("error", "Voz no aparelho não carregou");
+    showVoiceAlert("Não deu para baixar/carregar a voz no aparelho ("+(err.message||err)+"). Confira a internet (são 32 MB na primeira vez) e toque em Ouvir voz para tentar de novo. A gravação funciona sem ela; avance o texto tocando nas palavras.");
+    return;
+  }
+  if(!state.wantListen || els.stage.hidden || !state.stream) return;
+  try{
+    if(!state.voskRecognizer){
+      var rec = new model.KaldiRecognizer();
+      rec.on("partialresult", function(message){
+        var partial = message && message.result && message.result.partial;
+        if(partial && state.engine==="vosk" && state.wantListen)
+          handleTranscript(partial, false);
+      });
+      rec.on("result", function(message){
+        var text = message && message.result && message.result.text;
+        if(text && state.engine==="vosk" && state.wantListen)
+          handleTranscript(text, true);
+      });
+      state.voskRecognizer = rec;
+    }
+    if(!state.voskCtx){
+      var Ctx = window.AudioContext || window.webkitAudioContext;
+      state.voskCtx = new Ctx();
+    }
+    if(state.voskCtx.state === "suspended") await state.voskCtx.resume();
+    stopVoskAudio(true);
+    var source = state.voskCtx.createMediaStreamSource(state.stream);
+    var node = state.voskCtx.createScriptProcessor(4096, 1, 1);
+    var mute = state.voskCtx.createGain();
+    mute.gain.value = 0;
+    node.onaudioprocess = function(event){
+      if(state.engine!=="vosk" || !state.wantListen) return;
+      try{ state.voskRecognizer.acceptWaveform(event.inputBuffer); }
+      catch(e){ /* quadro perdido não para a leitura */ }
+    };
+    source.connect(node);
+    node.connect(mute);
+    mute.connect(state.voskCtx.destination);
+    state.voskSource = source;
+    state.voskNode = node;
+    setVoiceStatus("listening", "Voz no aparelho (Vosk): " +
+      (state.heardAny ? "ouvindo e reconhecendo" : "ouvindo… fale no seu ritmo"));
+    if(!state.heardAny) armVoiceWatchdog(Date.now(), state.recording ? "recording" : "start");
+  }catch(err){
+    state.wantListen = false;
+    setVoiceStatus("error", "Voz no aparelho não iniciou");
+    showVoiceAlert("A voz no aparelho não iniciou ("+(err.message||err)+"). Toque em Ouvir voz para tentar de novo; a gravação segue e o texto pode ser avançado tocando nas palavras.");
+  }
+}
+function stopVoskAudio(keepWant){
+  if(state.voskNode){
+    try{ state.voskNode.onaudioprocess = null; state.voskNode.disconnect(); }catch(e){}
+    state.voskNode = null;
+  }
+  if(state.voskSource){
+    try{ state.voskSource.disconnect(); }catch(e){}
+    state.voskSource = null;
+  }
+  if(!keepWant && state.engine === "vosk"){
+    state.engine = null;
+    state.wantListen = false;
+    setVoiceStatus("", "Voz pausada — toque em Ouvir voz para retomar");
+  }
 }
 
 /* ================= Gravação nos dois formatos ================= */
@@ -1247,8 +1434,10 @@ function startRecording(){
     els.timer.textContent = fmtTime(Date.now()-state.startedAt);
   }, 250);
   requestWakeLock();
-  if(SpeechRecognitionCtor && !state.wantListen) startListening();
-  /* Se a gravação disputar o microfone e nada for reconhecido, avisa. */
+  /* v2: durante a gravação quem ouve é o Vosk, pelo mesmo stream.
+     O reconhecimento do Chrome fica desligado aqui — ele disputa o
+     microfone com a gravação no Android e reconhece 0 palavras. */
+  if(state.engine !== "vosk" || !state.wantListen) startVoskListening();
   if(state.wantListen) armVoiceWatchdog(Date.now(), "recording");
 }
 
@@ -1319,8 +1508,11 @@ els.restartBtn.addEventListener("click", function(){
   setPos(0, true);
 });
 els.voiceBtn.addEventListener("click", function(){
-  if(state.wantListen) stopListening(); else startListening();
+  if(state.wantListen){ stopListening(); stopVoskAudio(); }
+  else if(state.voiceTest) startListening();
+  else startVoskListening();
 });
+els.voskBtn.addEventListener("click", function(){ ensureVoskModel(true); });
 els.guideBtn.addEventListener("click", function(){
   state.guideOn = !state.guideOn;
   els.guideBtn.setAttribute("aria-pressed", state.guideOn ? "true" : "false");
