@@ -1,5 +1,7 @@
 # Teleprompter por voz
 
+**v3.0 — o texto rola e a voz comanda o ritmo.** No teste da v2.9 o Edson relatou que a voz não seguia: o texto travava, parava, só apareciam 3 linhas e ele ficava adivinhando o que vinha depois, sem conseguir ditar o ritmo. A sugestão dele virou o desenho: **caminho inverso**. O texto agora **rola sozinho, de forma contínua e suave**, num ritmo base ajustável em Ajustes (80–220 palavras/min, padrão 135). Quem comanda é a **detecção da voz** (nível do microfone, resposta imediata): falando, rola; diminuindo o ritmo ou pausando, desacelera e para junto; retomando, volta a rolar. O reconhecimento (Vosk) virou só **calibração ocasional de posição**: quando reconhece, corrige a deriva acelerando ou segurando a rolagem e aprende o ritmo real — se atrasar ou falhar, a rolagem continua pelo ritmo, **sem travar** esperando palavra. Aparecem **5–6 linhas**, com a linha atual perto do topo do bloco, para enxergar o que vem depois. Botão discreto no palco (**Pausar texto/Retomar texto**) pausa a rolagem manualmente; toque na palavra e arrastar o bloco continuam valendo. Limite honesto: rolagem por ritmo pode adiantar ou atrasar alguns segundos em fala muito irregular — a calibração e o toque corrigem, e o ritmo base ajustável é o ajuste fino.
+
 **v2.9 — voz pronta antes de gravar (correção de regressão).** No teste com roteiro real, nenhuma palavra foi reconhecida durante a gravação. A depuração mostrou que o pipeline em si reconhece (prova com fala pt-BR sintetizada em `tests/pipeline-vosk-manual.py`), mas a integração tinha furos: a gravação podia começar antes de o reconhecedor terminar de carregar; chamadas simultâneas de inicialização (abertura automática + fechar o painel com roteiro novo) podiam deixar nós de áudio órfãos alimentando o reconhecedor com blocos duplicados; erro de criação do reconhecedor no worker era ignorado; e roteiro curto recriava o reconhecedor a cada movimento do destaque. Correções: inicialização única com geração (só a chamada mais recente monta o caminho de áudio), botão de gravar espera a voz ficar pronta mostrando "Preparando a voz…" (com teto de espera, depois grava mesmo assim), buffer de volta a 2048, áudio rebaixado para 16 kHz antes do reconhecimento (um terço das amostras para o aparelho processar sob carga), erro do worker recria com vocabulário aberto, janela de gramática não recria quando já cobre o fim do roteiro, e o aviso de "nenhuma palavra" virou discreto, sem cobrir o rosto.
 
 Protótipo web de teleprompter que rola o roteiro conforme você fala, sem precisar ajustar velocidade, e grava o vídeo em dois formatos ao mesmo tempo: horizontal (1280×720) e vertical (720×1280).
@@ -34,7 +36,7 @@ Mesmo código da página, sem Play Store e sem APK: instala pelo Chrome e vira u
 1. Abra pelo ícone (ou no **Chrome do Android**: https://hagmayer1969.github.io/teleprompter_por_voz/). Cai **direto na tela de gravação**, sem passar por página — com roteiro salvo a câmera já vem preparada (a permissão continua sendo sua, no aviso do navegador); na primeira vez, a tela mostra o convite **Colar roteiro**.
 2. Na primeira vez, toque em **Colar roteiro**, cole o texto e, no mesmo painel, toque em **"Baixar voz no aparelho"** (modelo em português de 32 MB, de preferência no Wi-Fi). Ele fica guardado no aparelho; nas próximas vezes carrega direto.
 3. Cole o roteiro no painel (**Roteiro**/**Ajustes** sobre a tela de gravação), ajuste letra, transparência e largura, e toque em **"Voltar ao palco"**.
-4. **Arraste o bloco de texto** para onde não pareça leitura — perto da lente costuma funcionar melhor. A posição fica salva. Fale olhando para a lente e grave; a palavra atual fica destacada. Se improvisar e o texto se perder, toque na palavra onde você está.
+4. **Arraste o bloco de texto** para onde não pareça leitura — perto da lente costuma funcionar melhor. A posição fica salva. Ajuste o **ritmo base da rolagem** em Ajustes se estiver rápido ou lento. Fale olhando para a lente e grave: o texto rola contínuo, a sua voz acelera/desacelera/para a rolagem junto, e você enxerga 5–6 linhas com o que vem depois. Se improvisar e o texto se perder, toque na palavra onde você está; o botão **Pausar texto** segura a rolagem.
 5. Ao parar, baixe os dois arquivos: horizontal e vertical, com o mesmo áudio.
 
 ## Limites honestos do PWA
@@ -64,6 +66,7 @@ Mesmo código da página, sem Play Store e sem APK: instala pelo Chrome e vira u
 ## Testes
 
 ```bash
+node tests/scroll-logic.test.js
 node tests/match-logic.test.js
 node tests/pwa.test.js
 node tests/app-shell.test.js

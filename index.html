@@ -180,7 +180,7 @@
     /* v2.6: posição e largura definidas por JS (arrastável, salva no
        aparelho) para o texto ficar onde não pareça leitura. */
     position:absolute;top:10px;left:10px;z-index:4;
-    width:min(980px,92vw);height:min(48dvh,calc(var(--font-size)*5.6));
+    width:min(980px,92vw);height:min(64dvh,calc(var(--font-size)*8.6));
     touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none;
     -webkit-tap-highlight-color:transparent;
     overflow:hidden;border-radius:18px;
@@ -189,11 +189,11 @@
     /* Sem backdrop-filter: blur sobre o vídeo força recomposição da
        superfície da câmera a cada quadro e, somado a dois encoders +
        Vosk, derrubava o preview para preto no Poco (v2.2). */
-    -webkit-mask-image:linear-gradient(to bottom,transparent,#000 11%,#000 89%,transparent);
-    mask-image:linear-gradient(to bottom,transparent,#000 11%,#000 89%,transparent);
+    -webkit-mask-image:linear-gradient(to bottom,transparent,#000 4%,#000 94%,transparent);
+    mask-image:linear-gradient(to bottom,transparent,#000 4%,#000 94%,transparent);
   }
   @media (orientation:portrait){
-    .prompter{height:min(44dvh,calc(var(--font-size)*5.6))}
+    .prompter{height:min(60dvh,calc(var(--font-size)*8.6))}
     .side-tag{display:none}
   }
   .prompter.dragging{cursor:grabbing;border-color:var(--amber)}
@@ -237,7 +237,7 @@
   .prompter .track{
     font-family:"Atkinson Hyperlegible",Georgia,serif;font-size:var(--font-size);
     line-height:1.42;text-align:center;padding-left:20px;padding-right:20px;
-    transition:transform .5s cubic-bezier(.22,.8,.3,1);will-change:transform;
+    will-change:transform;
     max-width:920px;margin:0 auto;
   }
   .prompter p{margin:0 0 .9em}
@@ -422,6 +422,9 @@
     <button class="ctl" id="backBtn" type="button">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5"/><path d="m12 19-7-7 7-7"/></svg>
       Roteiro</button>
+    <button class="ctl" id="scrollPauseBtn" type="button" aria-pressed="false" aria-label="Pausar a rolagem do texto" title="Pausar a rolagem do texto">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><line x1="9" x2="9" y1="5" y2="19"/><line x1="15" x2="15" y1="5" y2="19"/></svg>
+      <span id="scrollPauseText">Pausar texto</span></button>
     <div class="record-stack">
       <button id="recordBtn" type="button" aria-label="Gravar"><span class="core"></span></button>
       <span class="record-label"><span class="voice-dot" id="voiceDot" role="status" aria-label="Voz parada"></span> <span id="recordLabel">Gravar</span></span>
@@ -443,8 +446,8 @@
   <h1 class="lede">Fale no seu ritmo. <em>O texto acompanha você.</em></h1>
   <p class="sub">Cole o roteiro, prepare a câmera e grave uma vez só: saem dois arquivos,
     o <strong>horizontal</strong> para o YouTube e o <strong>vertical</strong> para Reels e Shorts.
-    Sem ajustar velocidade — pausou, o texto espera; acelerou, ele acompanha.</p>
-  <p class="sub" style="margin-top:-8px"><strong>v2.9 — voz pronta antes de gravar</strong>: a gravação só começa com o reconhecedor de voz pronto e ouvindo (se ele ainda estiver carregando, o botão mostra "Preparando a voz…"), o áudio é rebaixado para 16 kHz antes do reconhecimento para não saturar o aparelho, e o aviso de "nenhuma palavra" virou discreto, sem cobrir o rosto. Antes, na v2.8 — botão de gravar acessível e texto sem delay: os controles subiram para longe da borda inferior e da barra de navegação, com o botão de gravar maior para acertar com o polegar sem olhar. O destaque agora anda no seu ritmo entre um reconhecimento e outro (avanço preditivo): falando contínuo ele acompanha junto, pausou ele para junto. Abre direto no palco, tela limpa sem medidores (diagnóstico só pelo interruptor em Ajustes), texto móvel com posição salva, voz no aparelho com gramática do roteiro e gravação nos dois formatos.</p>
+    O texto rola contínuo e a sua voz comanda o ritmo — pausou, ele desacelera e para junto; retomando, volta a rolar.</p>
+  <p class="sub" style="margin-top:-8px"><strong>v3.0 — o texto rola e a voz comanda o ritmo</strong>: desenho invertido a pedido do teste real. O texto não espera mais o reconhecimento palavra a palavra (que travava e atrasava): ele <strong>rola de forma contínua e suave</strong> num ritmo base ajustável em Ajustes, e a <strong>detecção da sua voz</strong> acelera, desacelera e para a rolagem junto com você — pausou, para; retomou, volta. O reconhecimento virou só calibração ocasional de posição: se atrasar ou falhar, a rolagem continua pelo ritmo, sem travar. Agora aparecem <strong>5–6 linhas</strong>, com a linha atual perto do topo do bloco, para enxergar o que vem depois sem adivinhar. Botão discreto no palco pausa/retoma a rolagem. Abre direto no palco, tela limpa sem medidores (diagnóstico só pelo interruptor em Ajustes), texto móvel com posição salva e gravação nos dois formatos.</p>
 
   <div class="voice-banner" id="voiceBanner" hidden role="alert">
     <strong id="voiceBannerTitle">A voz não funciona aqui dentro</strong>
@@ -485,6 +488,16 @@
           O roteiro fica <strong style="color:var(--text)">sobre a câmera</strong>, com o fundo
           semitransparente: você lê olhando para a tela, sem parecer que está lendo.
           Menos % = mais transparente.</p>
+        <label class="field-label" for="paceRange" style="margin-top:18px">Ritmo base da rolagem</label>
+        <div class="slider-row">
+          <input type="range" id="paceRange" min="80" max="220" step="5" value="135">
+          <output id="paceOut" for="paceRange">135 pal/min</output>
+        </div>
+        <p style="color:var(--muted);font-size:14px;line-height:1.5;margin:6px 0 0">
+          O texto <strong style="color:var(--text)">rola sozinho, de forma contínua</strong>, neste ritmo —
+          e a sua voz comanda: falando, ele rola; diminuindo o ritmo ou pausando, ele desacelera e para junto;
+          retomando, volta a rolar. O reconhecimento só corrige a posição de vez em quando, sem travar o texto.
+          Ajuste aqui se o ritmo base estiver rápido ou lento para você.</p>
         <label class="field-label" style="margin-top:18px">Posição do texto na tela</label>
         <p style="color:var(--muted);font-size:14px;line-height:1.5;margin:0">
           No palco, <strong style="color:var(--text)">arraste o bloco de texto com o dedo</strong> para
@@ -1043,6 +1056,103 @@ function predictedDisplayPos(pred, confirmedPos, displayPos, now, total){
   target = Math.min(target, cap);
   return Math.max(displayPos, Math.min(total, target)); /* nunca volta */
 }
+
+/* v3.0 — rolagem contínua comandada pela voz (desenho invertido).
+ * Teste real: esperar o reconhecimento palavra a palavra travava o
+ * texto e o delay impedia ditar o ritmo. Agora o texto ROLA sozinho,
+ * de forma contínua e suave, num ritmo base ajustável; a ATIVIDADE da
+ * voz (nível do microfone, resposta imediata) acelera/desacelera/para
+ * a rolagem junto com a fala; e o reconhecimento vira só calibração
+ * ocasional de posição — se atrasar ou falhar, a rolagem continua
+ * pelo ritmo, nunca trava esperando parcial.
+ * pos = posição contínua em palavras (float); o destaque é floor(pos). */
+var SCROLL_DEFAULT_WPM = 135;
+var SCROLL_MIN_WPM = 80;
+var SCROLL_MAX_WPM = 220;
+var SCROLL_VOICE_RMS = 0.012;
+var SCROLL_HANGOVER_MS = 300;
+function clampWpm(wpm){
+  wpm = isFinite(wpm) ? wpm : SCROLL_DEFAULT_WPM;
+  return Math.max(SCROLL_MIN_WPM, Math.min(SCROLL_MAX_WPM, wpm));
+}
+function createScroller(baseWpm){
+  return { pos:0, baseWpm:clampWpm(baseWpm), factor:0, manualPaused:false,
+           lastVoiceAt:0, voiceEma:0, confirmedPos:0,
+           lastCalibAt:0, lastCalibPos:-1, learnedWps:0, calibrated:false };
+}
+function scrollerReset(s, pos, now){
+  s.pos = Math.max(0, pos||0);
+  s.factor = 0;
+  s.confirmedPos = Math.round(s.pos);
+  s.lastCalibAt = now||0;
+  s.lastCalibPos = s.confirmedPos;
+  s.learnedWps = 0;
+  s.calibrated = false;
+  s.lastVoiceAt = 0;
+  return s;
+}
+function scrollerSetBaseWpm(s, wpm){ s.baseWpm = clampWpm(wpm); return s; }
+function scrollerNoteVoice(s, rms, now){
+  s.voiceEma = s.voiceEma ? s.voiceEma*0.7 + rms*0.3 : rms;
+  if(rms >= SCROLL_VOICE_RMS) s.lastVoiceAt = now;
+  return s;
+}
+function scrollerSpeaking(s, now){
+  return !!s.lastVoiceAt && (now - s.lastVoiceAt) <= SCROLL_HANGOVER_MS;
+}
+/* Calibração ocasional pelo reconhecimento: aprende o ritmo real e
+ * registra onde a fala realmente está. Não move o texto de repente —
+ * quem corrige é o tick, acelerando ou segurando a rolagem. Só uma
+ * deriva enorme (perdeu-se de vez) reposiciona, mantendo contexto. */
+function scrollerCalibrate(s, confirmedPos, now){
+  if(confirmedPos > s.confirmedPos) s.confirmedPos = confirmedPos;
+  if(s.lastCalibPos >= 0 && s.lastCalibAt){
+    var dt = now - s.lastCalibAt;
+    var dp = confirmedPos - s.lastCalibPos;
+    if(dp > 0 && dt >= 800 && dt <= 6000){
+      var instant = Math.max(0.8, Math.min(4.5, dp/(dt/1000)));
+      s.learnedWps = s.learnedWps ? s.learnedWps*0.5 + instant*0.5 : instant;
+    }
+  }
+  s.lastCalibAt = now;
+  s.lastCalibPos = confirmedPos;
+  s.calibrated = true;
+  var drift = s.confirmedPos - s.pos;
+  if(drift > 14) s.pos = s.confirmedPos - 6;       /* ficou muito para trás */
+  else if(drift < -14) s.pos = s.confirmedPos + 4; /* rolou longe demais */
+  return s;
+}
+function scrollerDrift(s){ return s.confirmedPos - s.pos; }
+/* Um passo da rolagem. dtSec = tempo desde o passo anterior.
+ * Falando: fator sobe suave até 1 (mais, se a calibração diz que o
+ * texto ficou para trás; menos, se rolou à frente da fala).
+ * Pausa/silêncio ou pausa manual: fator desce suave até 0 e para. */
+function scrollerTick(s, dtSec, now, total){
+  if(!(dtSec > 0)) dtSec = 0;
+  if(dtSec > 0.25) dtSec = 0.25; /* aba travada não dá salto */
+  var target = 0;
+  if(!s.manualPaused && scrollerSpeaking(s, now)){
+    /* Deriva só vale com calibração recente: sem reconhecimento
+     * (atrasado ou falhando) a rolagem segue pelo ritmo, sem freio. */
+    var drift = (s.calibrated && now - s.lastCalibAt <= 6000)
+      ? scrollerDrift(s) : 0;
+    target = drift > 3 ? 1.6 : drift > 1 ? 1.25 : drift < -3 ? 0.25 : drift < -1 ? 0.6 : 1;
+  }
+  var rate = target > s.factor ? 2.8 : 3.4; /* acelera e freia sem tranco */
+  if(s.factor < target) s.factor = Math.min(target, s.factor + rate*dtSec);
+  else s.factor = Math.max(target, s.factor - rate*dtSec);
+  var baseWps = s.baseWpm/60;
+  var wps = s.learnedWps ? baseWps*0.55 + s.learnedWps*0.45 : baseWps;
+  s.pos += wps * s.factor * dtSec;
+  var maxPos = Math.max(0, total);
+  if(s.pos > maxPos) s.pos = maxPos;
+  if(s.pos < 0) s.pos = 0;
+  return s.pos;
+}
+function scrollerSetManualPaused(s, paused){
+  s.manualPaused = !!paused;
+  return s;
+}
 /* MATCH-LOGIC-END */
 </script>
 <script>
@@ -1080,7 +1190,9 @@ var els = {
   diagRow:$("diagRow"), diagExtra:$("diagExtra"), diagCheck:$("diagCheck"),
   scriptInvite:$("scriptInvite"), scriptInviteBtn:$("scriptInviteBtn"), voiceDot:$("voiceDot"),
   stagePrepare:$("stagePrepare"), stagePrepareBtn:$("stagePrepareBtn"),
-  widthRange:$("widthRange"), widthOut:$("widthOut")
+  widthRange:$("widthRange"), widthOut:$("widthOut"),
+  paceRange:$("paceRange"), paceOut:$("paceOut"),
+  scrollPauseBtn:$("scrollPauseBtn"), scrollPauseText:$("scrollPauseText")
 };
 
 var SAMPLE_SCRIPT =
@@ -1118,7 +1230,9 @@ var state = {
   /* v2.8: pos = destaque exibido (pode ir à frente por previsão);
    * confirmedPos = palavra seguinte à última confirmada pelo
    * reconhecimento. A previsão anda entre parciais no ritmo dele. */
-  confirmedPos:0, predictor:createPredictor(), predictTimer:null
+  confirmedPos:0, predictor:createPredictor(), predictTimer:null,
+  /* v3.0: rolagem contínua comandada pela voz */
+  scroller:createScroller(SCROLL_DEFAULT_WPM), scrollTimer:null, scrollLastTickAt:0
 };
 
 var SpeechRecognitionCtor = window.SpeechRecognition || window.webkitSpeechRecognition || null;
@@ -1182,7 +1296,7 @@ function renderCompat(){
       note:(window.MediaRecorder && hasCanvasStream)
         ? "Este navegador grava em " + (mime.indexOf("mp4")>-1 ? "MP4" : "WebM") + "."
         : "Gravação não suportada neste navegador." },
-    { ok:("serviceWorker" in navigator), title:"Aplicativo instalável e offline (v2.9)",
+    { ok:("serviceWorker" in navigator), title:"Aplicativo instalável e offline (v3.0)",
       note:("serviceWorker" in navigator)
         ? (isStandaloneApp() ? "Rodando como aplicativo instalado." : "Dá para instalar pelo botão abaixo ou pelo menu do Chrome; depois da primeira visita abre offline.")
         : "Este navegador não instala aplicativo nem guarda a página offline." },
@@ -1219,6 +1333,10 @@ function initEditScreen(){
   applyFontSize(savedFont>=24 && savedFont<=64 ? savedFont : 40);
   var savedCountdown = store.get("contagem");
   els.countdownCheck.checked = savedCountdown===null ? true : savedCountdown==="1";
+  var savedPace = parseInt(store.get("ritmo-base"),10);
+  scrollerSetBaseWpm(state.scroller, savedPace>=SCROLL_MIN_WPM && savedPace<=SCROLL_MAX_WPM ? savedPace : SCROLL_DEFAULT_WPM);
+  els.paceRange.value = state.scroller.baseWpm;
+  els.paceOut.textContent = state.scroller.baseWpm + " pal/min";
   var savedOpacity = parseInt(store.get("transparencia"),10);
   applyOpacity(savedOpacity>=10 && savedOpacity<=85 ? savedOpacity : 45);
   refreshScriptMeta();
@@ -1241,6 +1359,12 @@ function initEditScreen(){
     applyFontSize(px); store.set("fonte", String(px));
     applyPrompterPosition();
     centerOnCurrent(false);
+  });
+  els.paceRange.addEventListener("input", function(){
+    var wpm = parseInt(els.paceRange.value,10);
+    scrollerSetBaseWpm(state.scroller, wpm);
+    els.paceOut.textContent = state.scroller.baseWpm + " pal/min";
+    store.set("ritmo-base", String(state.scroller.baseWpm));
   });
   els.countdownCheck.addEventListener("change", function(){
     store.set("contagem", els.countdownCheck.checked ? "1" : "0");
@@ -1309,6 +1433,7 @@ function buildScript(text){
   state.pos = 0;
   state.confirmedPos = 0;
   predictorReset(state.predictor, 0, Date.now());
+  scrollerReset(state.scroller, 0, Date.now());
   state.builtScript = text;
 }
 function wordCenterY(el){
@@ -1317,19 +1442,24 @@ function wordCenterY(el){
   return y;
 }
 function readingY(){
-  return els.prompter.clientHeight * 0.42;
+  return els.prompter.clientHeight * 0.30;
 }
 function centerOnCurrent(animate){
+  scrollTrackTo(state.pos);
+}
+/* v3.0: posição fracionária — interpola o centro entre a palavra atual
+ * e a seguinte, para a rolagem ser contínua e suave, sem pular de
+ * palavra em palavra. */
+function scrollTrackTo(posFloat){
   if(!state.wordEls.length) return;
-  var idx = Math.min(state.pos, state.wordEls.length-1);
-  var target = readingY() - wordCenterY(state.wordEls[idx]);
-  state.translateY = target;
-  if(!animate) els.track.style.transition = "none";
-  els.track.style.transform = "translateY(" + target + "px)";
-  if(!animate){
-    void els.track.offsetHeight;
-    els.track.style.transition = "";
-  }
+  var last = state.wordEls.length-1;
+  var idx = Math.max(0, Math.min(last, Math.floor(posFloat)));
+  var frac = Math.max(0, Math.min(1, posFloat - idx));
+  var y = wordCenterY(state.wordEls[idx]);
+  if(frac > 0 && idx < last)
+    y += (wordCenterY(state.wordEls[idx+1]) - y) * frac;
+  state.translateY = readingY() - y;
+  els.track.style.transform = "translateY(" + state.translateY + "px)";
   els.readingLine.style.top = (readingY() + parseFloat(getComputedStyle(els.track).fontSize)*0.72) + "px";
 }
 function paintWords(){
@@ -1358,29 +1488,43 @@ function setPos(newPos, animate){
   var p = Math.max(0, Math.min(state.wordEls.length, newPos));
   state.confirmedPos = p;
   predictorReset(state.predictor, p, Date.now());
+  scrollerReset(state.scroller, p, Date.now());
   setDisplayPos(p, animate);
 }
-/* v2.8: entre um parcial e outro, o destaque anda no ritmo recente
- * enquanto há voz no microfone; em pausa, para junto. O parcial
- * corrige sem nunca fazer o destaque voltar. */
-function predictTick(){
+/* v3.0: rolagem contínua comandada pela voz. A cada quadro curto, o
+ * rolador avança conforme a atividade do microfone (falando rola,
+ * pausa desacelera e para, retomada volta) e a calibração ocasional
+ * do reconhecimento. Sem reconhecimento nenhum, rola pelo ritmo —
+ * nunca trava esperando parcial. */
+function scrollTick(){
   if(!state.wantListen || els.stage.hidden) return;
   var now = Date.now();
   /* No teste só de voz (Chrome) não há nível de microfone aqui: usa a
    * atividade recente de transcrição como sinal de fala. */
   if(state.engine === "chrome" && now - state.lastResultAt < 900)
-    predictorNoteVoice(state.predictor, 1, now);
-  var target = predictedDisplayPos(state.predictor, state.confirmedPos,
-    state.pos, now, state.wordEls.length);
-  if(target !== state.pos) setDisplayPos(target, true);
+    scrollerNoteVoice(state.scroller, 1, now);
+  var dt = state.scrollLastTickAt ? (now - state.scrollLastTickAt)/1000 : 0.05;
+  state.scrollLastTickAt = now;
+  var before = state.pos;
+  var posFloat = scrollerTick(state.scroller, dt, now, state.wordEls.length);
+  var idx = Math.max(0, Math.min(state.wordEls.length, Math.floor(posFloat)));
+  if(idx !== before){
+    state.pos = idx;
+    paintWords();
+    if(typeof updatePosDiag==="function") updatePosDiag();
+    maybeRefreshVoskGrammar();
+  }
+  scrollTrackTo(posFloat);
 }
-function startPredictor(){
-  if(state.predictTimer) return;
-  state.predictTimer = setInterval(predictTick, 120);
+function startScroller(){
+  if(state.scrollTimer) return;
+  state.scrollLastTickAt = Date.now();
+  state.scrollTimer = setInterval(scrollTick, 50);
 }
-function stopPredictor(){
-  clearInterval(state.predictTimer);
-  state.predictTimer = null;
+function stopScroller(){
+  clearInterval(state.scrollTimer);
+  state.scrollTimer = null;
+  state.scroller.factor = 0;
 }
 
 /* ================= Guia da área segura ================= */
@@ -1830,7 +1974,7 @@ function armVoiceWatchdog(baselineAt, context){
         ? "Voz ainda sem áudio — em Ajustes, pause e ouça de novo."
         : state.voskPeak < 0.02
         ? "Áudio muito baixo — fale mais perto do celular."
-        : "Ainda não ouvi palavras — fale pausado, perto do celular.");
+        : "Rolando pelo ritmo da sua voz — o reconhecimento ainda está calibrando.");
     } else {
       showVoiceAlert(context === "recording"
         ? "Gravando, mas ainda não reconheci nenhuma palavra. Fale mais perto do celular. A gravação continua; o texto pode ser avançado tocando nas palavras."
@@ -1848,7 +1992,7 @@ function startListening(){
   }
   state.wantListen = true;
   state.lastError = null;
-  startPredictor();
+  startScroller();
   launchRecognition();
   setVoiceStatus("listening", "Voz do Chrome (teste): " + (state.heardAny ? "ouvindo e reconhecendo" : "ouvindo… fale no seu ritmo"));
   if(!state.heardAny) armVoiceWatchdog(Date.now(), "start");
@@ -1879,8 +2023,10 @@ function handleTranscript(transcript, isFinal){
   if(newPos > state.confirmedPos){
     state.confirmedPos = newPos;
     predictorNoteConfirmation(state.predictor, newPos, now);
-    if(newPos > state.pos) setDisplayPos(newPos, true);
-    else maybeRefreshVoskGrammar();
+    /* v3.0: reconhecimento só calibra — o tick acelera/segura a
+     * rolagem para corrigir a deriva, sem pular nem travar. */
+    scrollerCalibrate(state.scroller, newPos, now);
+    maybeRefreshVoskGrammar();
   }
   updatePosDiag();
 }
@@ -1949,7 +2095,7 @@ function launchRecognition(){
             if(newPos > state.confirmedPos){
               state.confirmedPos = newPos;
               predictorNoteConfirmation(state.predictor, newPos, Date.now());
-              if(newPos > state.pos) setDisplayPos(newPos, true);
+              scrollerCalibrate(state.scroller, newPos, Date.now());
             }
           }
         }
@@ -2011,7 +2157,7 @@ function launchRecognition(){
 function stopListening(){
   if(state.engine === "chrome") state.engine = null;
   state.wantListen = false;
-  stopPredictor();
+  stopScroller();
   clearTimeout(state.restartTimer);
   clearTimeout(state.watchdogTimer);
   if(state.recognition){
@@ -2294,6 +2440,7 @@ async function startVoskListening(){
       var data = event.inputBuffer.getChannelData(0);
       var level = audioLevel(data);
       predictorNoteVoice(state.predictor, level.rms, Date.now());
+      scrollerNoteVoice(state.scroller, level.rms, Date.now());
       state.voskSamples += data.length;
       state.voskChunks++;
       if(level.peak > state.voskPeak) state.voskPeak = level.peak;
@@ -2323,7 +2470,7 @@ async function startVoskListening(){
     state.voskNode = node;
     state.voskMute = mute;
     state.voskListeningReady = true;
-    startPredictor();
+    startScroller();
     setVoiceStatus("listening", "Voz no aparelho (Vosk): " +
       (state.heardAny ? "ouvindo e reconhecendo" : "ouvindo… fale no seu ritmo"));
     if(!state.heardAny) armVoiceWatchdog(Date.now(), state.recording ? "recording" : "start");
@@ -2354,7 +2501,7 @@ function stopVoskAudio(keepWant){
   if(!keepWant && state.engine === "vosk"){
     state.engine = null;
     state.wantListen = false;
-    stopPredictor();
+    stopScroller();
     setVoiceStatus("", "Voz pausada — toque em Ouvir voz para retomar");
   }
 }
@@ -2589,6 +2736,13 @@ els.guideBtn.addEventListener("click", function(){
   state.guideOn = !state.guideOn;
   els.guideBtn.setAttribute("aria-pressed", state.guideOn ? "true" : "false");
   layoutGuide();
+});
+els.scrollPauseBtn.addEventListener("click", function(){
+  var paused = !state.scroller.manualPaused;
+  scrollerSetManualPaused(state.scroller, paused);
+  els.scrollPauseBtn.setAttribute("aria-pressed", paused ? "true" : "false");
+  els.scrollPauseBtn.setAttribute("aria-label", paused ? "Retomar a rolagem do texto" : "Pausar a rolagem do texto");
+  els.scrollPauseText.textContent = paused ? "Retomar texto" : "Pausar texto";
 });
 els.recordBtn.addEventListener("click", onRecordPressed);
 els.backBtn.addEventListener("click", leaveStage);
