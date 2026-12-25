@@ -272,7 +272,7 @@
   <p class="sub">Cole o roteiro, prepare a câmera e grave uma vez só: saem dois arquivos,
     o <strong>horizontal</strong> para o YouTube e o <strong>vertical</strong> para Reels e Shorts.
     Sem ajustar velocidade — pausou, o texto espera; acelerou, ele acompanha.</p>
-  <p class="sub" style="margin-top:-8px"><strong>v2.1 — voz no aparelho durante a gravação, com medidor de áudio</strong> (Vosk em português, sem disputar o microfone). O teste só de voz continua usando o reconhecimento do Chrome.</p>
+  <p class="sub" style="margin-top:-8px"><strong>v2.2 — voz no aparelho com gramática do roteiro, para andar no seu ritmo</strong> (Vosk em português, sem disputar o microfone). O teste só de voz continua usando o reconhecimento do Chrome.</p>
 
   <div class="voice-banner" id="voiceBanner" hidden role="alert">
     <strong id="voiceBannerTitle">A voz não funciona aqui dentro</strong>
@@ -472,7 +472,8 @@ function wordsMatch(recognized, scriptNorm){
   if(recognized === scriptNorm) return true;
   // Tolerância: prefixo (palavra ainda sendo falada) e erro de 1 letra em palavra longa.
   var a=recognized, b=scriptNorm;
-  if(a.length>=4 && b.length>=4 && (b.indexOf(a)===0 || a.indexOf(b)===0)) return true;
+  if(a.length>=3 && b.length>=4 && b.indexOf(a)===0) return true;
+  if(a.length>=4 && b.length>=4 && a.indexOf(b)===0) return true;
   if(a.length>=5 && b.length>=5 && Math.abs(a.length-b.length)<=1){
     var diff=0, i=0, j=0;
     while(i<a.length && j<b.length){
@@ -587,6 +588,64 @@ function recognizerSampleRate(ctxRate){
   var r = Math.round(Number(ctxRate)||0);
   return r>=8000 && r<=192000 ? r : 16000;
 }
+
+/* Gramática restrita ao roteiro (v2.2): janela deslizante de vocabulário
+ * — 10 palavras atrás e 90 à frente da posição — em vez do vocabulário
+ * aberto do modelo. Decoder com poucas palavras candidatas devolve
+ * parcial mais rápido e erra menos (no teste real os parciais vinham
+ * dominados por palavras comuns soltas, com delay grande).
+ * Cada palavra entra nas duas formas: como escrita no roteiro (minúscula,
+ * com acento — forma do léxico do modelo pt) e normalizada (sem acento),
+ * para casar com o léxico em qualquer das grafias. Só letras: números e
+ * símbolos fora do léxico só atrapalham a compilação da gramática. */
+function grammarWordForms(raw, norm){
+  var forms = [];
+  var cleaned = String(raw||"").toLowerCase().replace(/[^a-zà-ÿ]/g,"");
+  if(cleaned) forms.push(cleaned);
+  if(norm && /^[a-z]+$/.test(norm) && forms.indexOf(norm)<0) forms.push(norm);
+  return forms;
+}
+function buildGrammar(scriptWords, scriptNorm, pos){
+  var BEHIND = 10, AHEAD = 90;
+  var start = Math.max(0, (pos||0) - BEHIND);
+  var end = Math.min(scriptNorm.length, (pos||0) + AHEAD);
+  var seen = {}, vocab = [];
+  for(var i=start;i<end;i++){
+    var forms = grammarWordForms(scriptWords && scriptWords[i], scriptNorm[i]);
+    for(var j=0;j<forms.length;j++){
+      if(!seen[forms[j]]){ seen[forms[j]] = true; vocab.push(forms[j]); }
+    }
+  }
+  vocab.push("[unk]");
+  return { grammar: JSON.stringify(vocab), vocabCount: vocab.length-1,
+           windowStart: start, windowEnd: end };
+}
+/* Precisa recriar o reconhecedor com janela nova? Sim quando a leitura
+ * avançou 40+ palavras desde o início da janela, saiu dela (toque para
+ * reposicionar) ou chegou perto do fim da janela. */
+function grammarNeedsRefresh(grammar, pos){
+  if(!grammar) return true;
+  if(pos < grammar.windowStart) return true;
+  if(pos >= grammar.windowEnd - 20) return true;
+  if(pos - grammar.windowStart >= 50) return true;
+  return false;
+}
+/* Ganho adaptativo suave só para o reconhecedor (não altera o áudio
+ * gravado): pico observado de 30% no teste real é baixo para o modelo.
+ * Mira pico ~85%, ganho entre 1x e 4x, sem clipar (clamp na aplicação). */
+function adaptiveGain(peakEma){
+  if(!peakEma || peakEma < 0.03) return 1;
+  var g = 0.85 / peakEma;
+  return Math.max(1, Math.min(4, g));
+}
+function applyGain(samples, gain){
+  var out = new Float32Array(samples.length);
+  for(var i=0;i<samples.length;i++){
+    var v = samples[i] * gain;
+    out[i] = v > 0.98 ? 0.98 : (v < -0.98 ? -0.98 : v);
+  }
+  return out;
+}
 /* MATCH-LOGIC-END */
 </script>
 <script>
@@ -636,7 +695,7 @@ var store = {
 };
 
 var state = {
-  stream:null, scriptNorm:[], wordEls:[], pos:0, translateY:0,
+  stream:null, scriptNorm:[], scriptWords:[], wordEls:[], pos:0, translateY:0,
   recognition:null, wantListen:false, listening:false, restartTimer:null, restartDelay:300,
   recording:false, countingDown:false, countdownTimer:null,
   recorders:null, chunksH:[], chunksV:[], drawRaf:null, timerInt:null, startedAt:0,
@@ -646,7 +705,8 @@ var state = {
   rapidEnds:0, lastFinalText:"", lastFinalAt:0,
   engine:null, voskModel:null, voskRecognizer:null, voskCtx:null,
   voskSource:null, voskNode:null, voskLoading:null, voskReady:false,
-  voskRate:0, voskSamples:0, voskChunks:0, voskPeak:0, voskPartials:0, voskDiagAt:0
+  voskRate:0, voskSamples:0, voskChunks:0, voskPeak:0, voskPartials:0, voskDiagAt:0,
+  voskGrammar:null, voskGain:1, voskPeakEma:0, voskLastChunkAt:0, voskLagMs:0
 };
 
 var SpeechRecognitionCtor = window.SpeechRecognition || window.webkitSpeechRecognition || null;
@@ -702,8 +762,8 @@ function renderCompat(){
   var items = [
     { ok:hasCam, title:"Câmera e microfone",
       note:hasCam ? "O navegador pede permissão ao preparar." : "Indisponível aqui. Abra no Chrome do Android, com HTTPS." },
-    { ok:!!window.Vosk, title:"Voz no aparelho durante a gravação (v2.1)",
-      note:window.Vosk ? "Vosk em português ouve o mesmo áudio da gravação, sem disputar o microfone. Modelo de 32 MB baixado uma vez." : "Biblioteca de voz não carregou (sem internet?): recarregue a página. Sem ela, avance tocando nas palavras." },
+    { ok:!!window.Vosk, title:"Voz no aparelho durante a gravação (v2.2)",
+      note:window.Vosk ? "Vosk em português ouve o mesmo áudio da gravação, restrito às palavras do seu roteiro para responder mais rápido. Modelo de 32 MB baixado uma vez." : "Biblioteca de voz não carregou (sem internet?): recarregue a página. Sem ela, avance tocando nas palavras." },
     { ok:!!SpeechRecognitionCtor, title:"Teste só de voz (Chrome)",
       note:SpeechRecognitionCtor ? "Comparação sem gravar. Exige internet e Chrome fora de aplicativo." : "Sem suporte aqui: o teste só de voz pede o Chrome do Android." },
     { ok:!!(window.MediaRecorder && hasCanvasStream), title:"Gravação nos dois formatos",
@@ -785,6 +845,7 @@ function showEditError(msg){
 function buildScript(text){
   els.track.innerHTML = "";
   state.scriptNorm = [];
+  state.scriptWords = [];
   state.wordEls = [];
   var paragraphs = text.split(/\n\s*\n|\n/);
   paragraphs.forEach(function(par){
@@ -800,6 +861,7 @@ function buildScript(text){
       p.appendChild(span);
       if(wi < words.length-1) p.appendChild(document.createTextNode(" "));
       state.scriptNorm.push(normalizeWord(word));
+      state.scriptWords.push(word);
       state.wordEls.push(span);
     });
     els.track.appendChild(p);
@@ -843,6 +905,7 @@ function setPos(newPos, animate){
   state.pos = Math.max(0, Math.min(state.wordEls.length, newPos));
   paintWords();
   centerOnCurrent(animate !== false);
+  maybeRefreshVoskGrammar();
 }
 
 /* ================= Guia da área segura ================= */
@@ -904,7 +967,7 @@ function prepare(){
   els.prepareBtn.textContent = "Abrindo câmera…";
   navigator.mediaDevices.getUserMedia({
     video:{ facingMode:"user", width:{ideal:1920}, height:{ideal:1080}, frameRate:{ideal:30} },
-    audio:{ echoCancellation:true, noiseSuppression:true, autoGainControl:true }
+    audio:{ echoCancellation:false, noiseSuppression:false, autoGainControl:true }
   }).then(function(stream){
     state.stream = stream;
     state.voiceTest = false;
@@ -1292,9 +1355,58 @@ function updateAudioDiag(rms){
     var secs = state.voskRate ? (state.voskSamples/state.voskRate) : 0;
     els.audioDiag.textContent = state.voskRate
       ? Math.round(state.voskRate/1000) + " kHz · " + secs.toFixed(0) + "s de áudio · pico " +
-        Math.round(state.voskPeak*100) + "%"
+        Math.round(state.voskPeak*100) + "%" +
+        (state.voskGrammar ? " · gramática " + state.voskGrammar.vocabCount + " palavras" : "") +
+        (state.voskGain > 1.05 ? " · ganho " + state.voskGain.toFixed(1).replace(".",",") + "x" : "") +
+        (state.voskLagMs ? " · parcial ~" + Math.round(state.voskLagMs) + "ms" : "")
       : "áudio aguardando";
   }
+}
+/* v2.2: reconhecedor com gramática restrita à janela do roteiro.
+ * Se a gramática falhar ao compilar, cai para vocabulário aberto —
+ * nunca fica sem voz por causa da gramática. */
+function createVoskRecognizer(model, rate){
+  var grammar = buildGrammar(state.scriptWords, state.scriptNorm, state.pos);
+  var rec;
+  try{
+    rec = new model.KaldiRecognizer(rate, grammar.grammar);
+    state.voskGrammar = grammar;
+  }catch(e){
+    rec = new model.KaldiRecognizer(rate);
+    state.voskGrammar = null;
+  }
+  state.voskRate = rate;
+  rec.on("partialresult", function(message){
+    var partial = message && message.result && message.result.partial;
+    if(partial){
+      state.voskPartials++;
+      if(state.voskLastChunkAt){
+        var lag = Date.now() - state.voskLastChunkAt;
+        state.voskLagMs = state.voskLagMs ? state.voskLagMs*0.7 + lag*0.3 : lag;
+      }
+    }
+    if(partial && state.engine==="vosk" && state.wantListen)
+      handleTranscript(partial, false);
+  });
+  rec.on("result", function(message){
+    var text = message && message.result && message.result.text;
+    if(text && state.engine==="vosk" && state.wantListen)
+      handleTranscript(text, true);
+  });
+  return rec;
+}
+/* Janela deslizante: quando a leitura avança o bastante (ou o toque
+ * reposiciona fora da janela), recria o reconhecedor com o vocabulário
+ * das próximas palavras. A troca é rápida e o áudio não para. */
+function maybeRefreshVoskGrammar(){
+  if(state.engine!=="vosk" || !state.wantListen) return;
+  if(!state.voskModel || !state.voskRecognizer || !state.voskRate) return;
+  if(!grammarNeedsRefresh(state.voskGrammar, state.pos)) return;
+  var old = state.voskRecognizer;
+  try{
+    state.voskRecognizer = createVoskRecognizer(state.voskModel, state.voskRate);
+    if(old && old !== state.voskRecognizer){ try{ old.remove(); }catch(e){} }
+  }catch(e){ state.voskRecognizer = old; }
 }
 async function startVoskListening(){
   state.engine = "vosk";
@@ -1321,32 +1433,18 @@ async function startVoskListening(){
      * recebia blocos de 48 kHz declarados como outra coisa: nenhum
      * parcial chegava, 0 palavras. Se a taxa mudar, recria. */
     var rate = recognizerSampleRate(state.voskCtx.sampleRate);
-    if(state.voskRecognizer && state.voskRate !== rate){
+    if(state.voskRecognizer){
       try{ state.voskRecognizer.remove(); }catch(e){}
       state.voskRecognizer = null;
     }
-    if(!state.voskRecognizer){
-      var rec = new model.KaldiRecognizer(rate);
-      state.voskRate = rate;
-      rec.on("partialresult", function(message){
-        var partial = message && message.result && message.result.partial;
-        if(partial) state.voskPartials++;
-        if(partial && state.engine==="vosk" && state.wantListen)
-          handleTranscript(partial, false);
-      });
-      rec.on("result", function(message){
-        var text = message && message.result && message.result.text;
-        if(text && state.engine==="vosk" && state.wantListen)
-          handleTranscript(text, true);
-      });
-      state.voskRecognizer = rec;
-    }
+    state.voskRecognizer = createVoskRecognizer(model, rate);
     stopVoskAudio(true);
     state.voskSamples = 0; state.voskChunks = 0;
     state.voskPeak = 0; state.voskPartials = 0; state.voskDiagAt = 0;
+    state.voskGain = 1; state.voskPeakEma = 0; state.voskLagMs = 0; state.voskLastChunkAt = 0;
     updateAudioDiag(0);
     var source = state.voskCtx.createMediaStreamSource(state.stream);
-    var node = state.voskCtx.createScriptProcessor(4096, 1, 1);
+    var node = state.voskCtx.createScriptProcessor(2048, 1, 1);
     var mute = state.voskCtx.createGain();
     mute.gain.value = 0;
     node.onaudioprocess = function(event){
@@ -1356,13 +1454,27 @@ async function startVoskListening(){
       state.voskSamples += data.length;
       state.voskChunks++;
       if(level.peak > state.voskPeak) state.voskPeak = level.peak;
+      /* Ganho adaptativo suave só para o reconhecedor: o pico real
+       * observado foi 30%, baixo para o modelo. O áudio gravado é o
+       * stream original, sem esse ganho. */
+      if(level.peak > 0.03)
+        state.voskPeakEma = state.voskPeakEma
+          ? Math.max(level.peak, state.voskPeakEma*0.995) : level.peak;
+      var targetGain = adaptiveGain(state.voskPeakEma);
+      state.voskGain += (targetGain - state.voskGain) * 0.05;
       var now = Date.now();
+      state.voskLastChunkAt = now;
       if(now - state.voskDiagAt >= 200){
         state.voskDiagAt = now;
         updateAudioDiag(level.rms);
       }
-      try{ state.voskRecognizer.acceptWaveform(event.inputBuffer); }
-      catch(e){ /* quadro perdido não para a leitura */ }
+      try{
+        if(state.voskRecognizer.acceptWaveformFloat)
+          state.voskRecognizer.acceptWaveformFloat(
+            applyGain(data, state.voskGain), state.voskRate);
+        else
+          state.voskRecognizer.acceptWaveform(event.inputBuffer);
+      }catch(e){ /* quadro perdido não para a leitura */ }
     };
     source.connect(node);
     node.connect(mute);

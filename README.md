@@ -2,9 +2,9 @@
 
 Protótipo web de teleprompter que rola o roteiro conforme você fala, sem precisar ajustar velocidade, e grava o vídeo em dois formatos ao mesmo tempo: horizontal (1280×720) e vertical (720×1280).
 
-**v2.1 — voz no aparelho durante a gravação, com medidor de áudio.**
+**v2.2 — voz no aparelho com gramática do roteiro, para andar no seu ritmo.**
 
-Correção da v2 (teste real no Poco X5, 25/12/2026): o reconhecedor era criado sem declarar a taxa de amostragem do aparelho (tipicamente 48 kHz) e recebia os blocos de áudio nessa taxa — nenhum parcial chegava, 0 palavras. Na v2.1 ele nasce na taxa do `AudioContext` e o palco mostra um **medidor de nível do microfone** com diagnóstico (taxa, segundos de áudio processados e pico), para distinguir "áudio não chega" de "modelo não reconheceu".
+Evolução pelo teste real no Poco X5 (25/12/2026): na v2 o reconhecedor era criado sem declarar a taxa de amostragem do aparelho e nenhum parcial chegava (0 palavras); a v2.1 corrigiu a taxa e trouxe o medidor de áudio — o texto passou a andar gravando, mas com **delay grande** e avanço frágil, com parciais dominados por palavras comuns soltas. A v2.2 ataca a latência: **gramática restrita ao roteiro** (janela deslizante de vocabulário das próximas ~90 palavras, recriada conforme a leitura avança), buffer de áudio menor (2048), **ganho adaptativo** só para o reconhecedor (o pico observado era 30%, baixo para o modelo; o áudio gravado não muda) e casamento mais ágil. O diagnóstico no palco mostra taxa, segundos, pico, tamanho da gramática, ganho e atraso aproximado do parcial.
 
 ## Por que a v2
 
@@ -23,7 +23,7 @@ Na v2, durante a gravação quem ouve é o **Vosk** rodando no próprio aparelho
 ## Limites honestos
 
 - O modelo pequeno em português é menos preciso que o reconhecimento do Google: pode errar palavras, principalmente nomes próprios e termos incomuns. O casamento tolerante com o roteiro compensa parte disso, e o toque na palavra reposiciona.
-- Há um pequeno atraso (em geral abaixo de 1 segundo) entre falar e o destaque andar.
+- Há atraso entre falar e o destaque andar: na v2.1 ele foi grande demais para falar no próprio ritmo; a v2.2 (gramática do roteiro + buffer menor + ganho) foi feita para reduzir, mas o número real só o teste no aparelho confirma. O diagnóstico no palco mostra o atraso aproximado do parcial.
 - Reconhecer no aparelho consome CPU/bateria junto com a gravação dupla — grave com o celular carregando quando der.
 
 ## Privacidade

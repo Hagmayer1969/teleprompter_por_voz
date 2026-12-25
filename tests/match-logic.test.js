@@ -11,8 +11,9 @@ const start = html.indexOf("/* MATCH-LOGIC-START */");
 const end = html.indexOf("/* MATCH-LOGIC-END */");
 assert(start > -1 && end > start, "marcadores da lógica não encontrados");
 const logic = html.slice(start, end);
-const { normalizeWord, advancePosition, isDuplicateFinal, audioLevel, recognizerSampleRate } =
-  new Function(logic + "; return { normalizeWord, advancePosition, isDuplicateFinal, audioLevel, recognizerSampleRate };")();
+const { normalizeWord, advancePosition, isDuplicateFinal, audioLevel, recognizerSampleRate,
+        buildGrammar, grammarNeedsRefresh, adaptiveGain, applyGain } =
+  new Function(logic + "; return { normalizeWord, advancePosition, isDuplicateFinal, audioLevel, recognizerSampleRate, buildGrammar, grammarNeedsRefresh, adaptiveGain, applyGain };")();
 
 const script = ("Este é um roteiro de teste fale no seu ritmo sem pressa " +
   "e perceba que o texto acompanha a sua voz se você pausar ele espera")
@@ -125,6 +126,59 @@ check("áudio 48kHz chega ao reconhecedor na mesma taxa, sem silêncio", () => {
   assert(received.every(b => b.sampleRate === recRate),
     "taxa do bloco difere da taxa declarada do reconhecedor");
   assert.strictEqual(audioLevel(new Float32Array(4096)).rms, 0);
+});
+
+
+// v2.2: gramática restrita à janela do roteiro
+check("gramática tem vocabulário da janela + [unk], com e sem acento", () => {
+  const raw = "Este é um roteiro de teste você não pausar".split(" ");
+  const norm = raw.map(normalizeWord);
+  const g = buildGrammar(raw, norm, 0);
+  const vocab = JSON.parse(g.grammar);
+  assert(vocab.includes("[unk]"));
+  assert(vocab.includes("você") && vocab.includes("voce"));
+  assert(vocab.includes("não") && vocab.includes("nao"));
+  assert.strictEqual(g.vocabCount, vocab.length - 1);
+  assert.strictEqual(g.windowStart, 0);
+});
+
+check("janela deslizante cobre 10 atrás e 90 à frente, sem repetir", () => {
+  const raw = Array.from({length: 300}, (_, i) => "palavra" + i);
+  // números não entram na gramática; usa palavras de letras
+  const letters = raw.map((_, i) => "termo" + String.fromCharCode(97 + (i % 26)) + String.fromCharCode(97 + (Math.floor(i/26) % 26)));
+  const norm = letters.map(normalizeWord);
+  const g = buildGrammar(letters, norm, 100);
+  assert.strictEqual(g.windowStart, 90);
+  assert.strictEqual(g.windowEnd, 190);
+  const vocab = JSON.parse(g.grammar);
+  assert.strictEqual(new Set(vocab).size, vocab.length);
+  assert.strictEqual(grammarNeedsRefresh(g, 100), false);
+  assert.strictEqual(grammarNeedsRefresh(g, 145), true);  // avançou 55 da janela
+  assert.strictEqual(grammarNeedsRefresh(g, 50), true);   // toque para trás, fora da janela
+  assert.strictEqual(grammarNeedsRefresh(null, 0), true);
+});
+
+// v2.2: ganho adaptativo a partir do pico real observado (30%)
+check("ganho mira pico ~85% sem clipar", () => {
+  assert.strictEqual(adaptiveGain(0), 1);
+  assert(Math.abs(adaptiveGain(0.3) - 0.85/0.3) < 0.01);
+  assert.strictEqual(adaptiveGain(0.1), 4);   // teto
+  assert.strictEqual(adaptiveGain(0.95), 1);  // já alto: sem ganho
+  const out = applyGain(new Float32Array([0.3, -0.3, 0.9]), adaptiveGain(0.3));
+  assert(Math.abs(out[0] - 0.85) < 0.01);
+  assert(Math.abs(out[2] - 0.98) < 0.001); // clamp
+});
+
+// v2.2: parciais ruidosos/lentos no estilo do print (palavras comuns
+// soltas, erro de modelo pequeno) avançam sem voltar nem travar
+check("parciais ruidosos com palavras comuns avançam no ritmo", () => {
+  let pos = 0;
+  const partials = ["e", "este", "este e", "este é um", "roteiro",
+    "este é um roteiro de", "teste", "fale", "fale no", "fale no seu ritmo"];
+  const seen = [];
+  for (const p of partials) { pos = feed(pos, p); seen.push(pos); }
+  assert.deepStrictEqual(seen, [...seen].sort((a, b) => a - b));
+  assert.strictEqual(pos, 10);
 });
 
 console.log(`\n${passed} testes passaram`);
