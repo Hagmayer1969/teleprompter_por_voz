@@ -12,8 +12,9 @@ const end = html.indexOf("/* MATCH-LOGIC-END */");
 assert(start > -1 && end > start, "marcadores da lógica não encontrados");
 const logic = html.slice(start, end);
 const { normalizeWord, advancePosition, isDuplicateFinal, audioLevel, recognizerSampleRate,
-        buildGrammar, grammarNeedsRefresh, adaptiveGain, applyGain } =
-  new Function(logic + "; return { normalizeWord, advancePosition, isDuplicateFinal, audioLevel, recognizerSampleRate, buildGrammar, grammarNeedsRefresh, adaptiveGain, applyGain };")();
+        buildGrammar, grammarNeedsRefresh, adaptiveGain, applyGain,
+        shouldDrawFrame, frameLuminance, previewHealth } =
+  new Function(logic + "; return { normalizeWord, advancePosition, isDuplicateFinal, audioLevel, recognizerSampleRate, buildGrammar, grammarNeedsRefresh, adaptiveGain, applyGain, shouldDrawFrame, frameLuminance, previewHealth };")();
 
 const script = ("Este é um roteiro de teste fale no seu ritmo sem pressa " +
   "e perceba que o texto acompanha a sua voz se você pausar ele espera")
@@ -179,6 +180,42 @@ check("parciais ruidosos com palavras comuns avançam no ritmo", () => {
   for (const p of partials) { pos = feed(pos, p); seen.push(pos); }
   assert.deepStrictEqual(seen, [...seen].sort((a, b) => a - b));
   assert.strictEqual(pos, 10);
+});
+
+// v2.3: desenho dos canvas limitado a 30 fps mesmo em tela de 120 Hz
+check("drawFrame desenha no máximo 30x/s a 120 Hz", () => {
+  let last = 0, draws = 0;
+  for (let t = 0; t < 1000; t += 1000 / 120) {
+    if (shouldDrawFrame(last, t, 30)) { draws++; last = t; }
+  }
+  assert(draws >= 28 && draws <= 31, "desenhos em 1s: " + draws);
+  assert.strictEqual(shouldDrawFrame(0, 5000, 30), true); // primeiro quadro
+});
+
+// v2.3: luminância distingue quadro preto de quadro com imagem
+check("frameLuminance separa preto de imagem", () => {
+  const black = new Uint8ClampedArray(48 * 27 * 4); // tudo zero
+  const white = new Uint8ClampedArray(48 * 27 * 4).fill(255);
+  assert.strictEqual(frameLuminance(black), 0);
+  assert(frameLuminance(white) > 250);
+  assert.strictEqual(frameLuminance(null), null);
+});
+
+// v2.3: saúde do preview — cada causa do preto/congelado tem nome
+check("previewHealth nomeia cada causa e aprova o saudável", () => {
+  const base = { hasStream: true, trackState: "live", trackMuted: false,
+    readyState: 4, videoWidth: 1920, paused: false,
+    lastFrameAt: 10000, now: 10500, luminance: 80 };
+  assert.deepStrictEqual(previewHealth(base), { ok: true, reason: "ok" });
+  assert.strictEqual(previewHealth({ ...base, hasStream: false }).reason, "sem-stream");
+  assert.strictEqual(previewHealth({ ...base, trackState: "ended" }).reason, "trilha-encerrada");
+  assert.strictEqual(previewHealth({ ...base, trackMuted: true }).reason, "trilha-muda");
+  assert.strictEqual(previewHealth({ ...base, readyState: 1 }).reason, "sem-quadros");
+  assert.strictEqual(previewHealth({ ...base, paused: true }).reason, "pausado");
+  assert.strictEqual(previewHealth({ ...base, now: 13000 }).reason, "congelado");
+  assert.strictEqual(previewHealth({ ...base, luminance: 2 }).reason, "preto");
+  // ambiente escuro mas com imagem não é "preto"
+  assert.strictEqual(previewHealth({ ...base, luminance: 20 }).ok, true);
 });
 
 console.log(`\n${passed} testes passaram`);

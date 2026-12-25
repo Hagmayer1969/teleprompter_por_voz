@@ -156,7 +156,9 @@
     overflow:hidden;border-radius:18px;
     background:rgba(5,8,13,var(--prompter-opacity));
     border:1px solid rgba(255,255,255,.16);
-    -webkit-backdrop-filter:blur(2px);backdrop-filter:blur(2px);
+    /* Sem backdrop-filter: blur sobre o vídeo força recomposição da
+       superfície da câmera a cada quadro e, somado a dois encoders +
+       Vosk, derrubava o preview para preto no Poco (v2.2). */
     -webkit-mask-image:linear-gradient(to bottom,transparent,#000 11%,#000 89%,transparent);
     mask-image:linear-gradient(to bottom,transparent,#000 11%,#000 89%,transparent);
   }
@@ -213,6 +215,9 @@
   .audio-meter .bar{width:110px;height:10px;border-radius:99px;background:rgba(26,34,48,.9);border:1px solid var(--line);overflow:hidden}
   .audio-meter .bar i{display:block;height:100%;width:0;background:var(--teal);border-radius:99px;transition:width .08s linear}
   #audioDiag{color:var(--muted)}
+  .camera-meter{display:inline-flex;align-items:center;gap:8px;color:#dbe4f2;font-variant-numeric:tabular-nums}
+  #cameraDiag{color:var(--muted)}
+  #cameraDiag.bad{color:#ffb3b8;font-weight:700}
 
   .controls{
     display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:8px;
@@ -272,7 +277,7 @@
   <p class="sub">Cole o roteiro, prepare a câmera e grave uma vez só: saem dois arquivos,
     o <strong>horizontal</strong> para o YouTube e o <strong>vertical</strong> para Reels e Shorts.
     Sem ajustar velocidade — pausou, o texto espera; acelerou, ele acompanha.</p>
-  <p class="sub" style="margin-top:-8px"><strong>v2.2 — voz no aparelho com gramática do roteiro, para andar no seu ritmo</strong> (Vosk em português, sem disputar o microfone). O teste só de voz continua usando o reconhecimento do Chrome.</p>
+  <p class="sub" style="margin-top:-8px"><strong>v2.3 — voz no aparelho com gramática do roteiro e câmera vigiada, para andar no seu ritmo sem a imagem apagar</strong> (Vosk em português, sem disputar o microfone). O teste só de voz continua usando o reconhecimento do Chrome.</p>
 
   <div class="voice-banner" id="voiceBanner" hidden role="alert">
     <strong id="voiceBannerTitle">A voz não funciona aqui dentro</strong>
@@ -385,6 +390,7 @@
   </div>
 
   <div class="stage-bottom">
+  <div class="voice-alert" id="cameraAlert" hidden role="alert"></div>
   <div class="voice-alert" id="voiceAlert" hidden role="alert"></div>
   <div class="diag">
     <span class="status-pill" id="voiceStatus" role="status"><span class="pulse"></span><span id="voiceStatusText">Voz parada</span></span>
@@ -392,6 +398,9 @@
     <span class="audio-meter" aria-label="Nível do microfone">
       <span>Mic</span><span class="bar" aria-hidden="true"><i id="audioMeterFill"></i></span>
       <span id="audioDiag">áudio aguardando</span>
+    </span>
+    <span class="camera-meter" aria-label="Estado da câmera">
+      <span>Câmera</span><span id="cameraDiag">aguardando</span>
     </span>
     <span class="progress-wrap">
       <span id="progressText">0 de 0 palavras</span>
@@ -646,6 +655,41 @@ function applyGain(samples, gain){
   }
   return out;
 }
+
+/* v2.3: desenho dos canvas limitado a 30 fps. Sem o limite, numa tela
+ * de 120 Hz o requestAnimationFrame desenhava os dois formatos até
+ * 240x/s a partir de 1080p — carga que, com dois encoders + Vosk,
+ * derrubava o preview da câmera para preto durante a gravação. */
+function shouldDrawFrame(lastDrawAt, now, fps){
+  if(!lastDrawAt) return true;
+  var interval = 1000 / (fps || 30);
+  return (now - lastDrawAt) >= interval - 1;
+}
+/* Luminância média (0-255) de um ImageData pequeno amostrado do preview. */
+function frameLuminance(data){
+  if(!data || !data.length) return null;
+  var sum = 0, n = 0;
+  for(var i=0;i+2<data.length;i+=16){ // amostra 1 a cada 4 pixels
+    sum += 0.2126*data[i] + 0.7152*data[i+1] + 0.0722*data[i+2];
+    n++;
+  }
+  return n ? sum/n : null;
+}
+/* Saúde do preview a partir de sinais observáveis. Retorna
+ * {ok, reason}: sem-stream | trilha-encerrada | trilha-muda |
+ * sem-quadros | pausado | congelado | preto | ok. */
+function previewHealth(s){
+  if(!s || !s.hasStream) return { ok:false, reason:"sem-stream" };
+  if(s.trackState && s.trackState !== "live") return { ok:false, reason:"trilha-encerrada" };
+  if(s.trackMuted) return { ok:false, reason:"trilha-muda" };
+  if(!(s.readyState >= 2) || !s.videoWidth) return { ok:false, reason:"sem-quadros" };
+  if(s.paused) return { ok:false, reason:"pausado" };
+  var frozenFor = (s.lastFrameAt && s.now) ? (s.now - s.lastFrameAt) : 0;
+  if(frozenFor > 2000) return { ok:false, reason:"congelado" };
+  if(s.luminance !== null && s.luminance !== undefined && s.luminance < 6)
+    return { ok:false, reason:"preto" };
+  return { ok:true, reason:"ok" };
+}
 /* MATCH-LOGIC-END */
 </script>
 <script>
@@ -669,6 +713,7 @@ var els = {
   voiceStatus:$("voiceStatus"), voiceStatusText:$("voiceStatusText"),
   lastHeard:$("lastHeard"), progressText:$("progressText"), progressFill:$("progressFill"),
   audioMeterFill:$("audioMeterFill"), audioDiag:$("audioDiag"),
+  cameraDiag:$("cameraDiag"), cameraAlert:$("cameraAlert"),
   backBtn:$("backBtn"), voiceBtn:$("voiceBtn"), voiceBtnText:$("voiceBtnText"),
   prevWordBtn:$("prevWordBtn"), nextWordBtn:$("nextWordBtn"),
   recordBtn:$("recordBtn"), recordLabel:$("recordLabel"),
@@ -706,7 +751,9 @@ var state = {
   engine:null, voskModel:null, voskRecognizer:null, voskCtx:null,
   voskSource:null, voskNode:null, voskLoading:null, voskReady:false,
   voskRate:0, voskSamples:0, voskChunks:0, voskPeak:0, voskPartials:0, voskDiagAt:0,
-  voskGrammar:null, voskGain:1, voskPeakEma:0, voskLastChunkAt:0, voskLagMs:0
+  voskGrammar:null, voskGain:1, voskPeakEma:0, voskLastChunkAt:0, voskLagMs:0,
+  camDiagInt:null, camLastTime:-1, camLastFrameAt:0, camBadSince:0,
+  camFrames:0, camFps:0, camFpsMarkAt:0, camFpsMarkFrames:0, lastDrawAt:0
 };
 
 var SpeechRecognitionCtor = window.SpeechRecognition || window.webkitSpeechRecognition || null;
@@ -762,7 +809,7 @@ function renderCompat(){
   var items = [
     { ok:hasCam, title:"Câmera e microfone",
       note:hasCam ? "O navegador pede permissão ao preparar." : "Indisponível aqui. Abra no Chrome do Android, com HTTPS." },
-    { ok:!!window.Vosk, title:"Voz no aparelho durante a gravação (v2.2)",
+    { ok:!!window.Vosk, title:"Voz no aparelho durante a gravação (v2.3)",
       note:window.Vosk ? "Vosk em português ouve o mesmo áudio da gravação, restrito às palavras do seu roteiro para responder mais rápido. Modelo de 32 MB baixado uma vez." : "Biblioteca de voz não carregou (sem internet?): recarregue a página. Sem ela, avance tocando nas palavras." },
     { ok:!!SpeechRecognitionCtor, title:"Teste só de voz (Chrome)",
       note:SpeechRecognitionCtor ? "Comparação sem gravar. Exige internet e Chrome fora de aplicativo." : "Sem suporte aqui: o teste só de voz pede o Chrome do Android." },
@@ -951,6 +998,119 @@ function cameraErrorMessage(err){
     return "A câmera está ocupada por outro aplicativo. Feche o outro app e tente de novo.";
   return "Não foi possível abrir a câmera ("+(name||"erro desconhecido")+"). Tente de novo no Chrome do Android.";
 }
+/* v2.3: o preview nunca recebia play() explícito — só o autoplay.
+ * Sob carga (Vosk + dois encoders) o Chrome Android pode pausar ou
+ * apagar a superfície do vídeo e nada religava. Agora: play() ao
+ * preparar e ao gravar, vigia de 500 ms que religa se pausar, mostra
+ * diagnóstico da câmera no palco e avisa em pt-BR se ficar preto ou
+ * congelado por mais de ~2 s gravando. */
+function ensurePreviewPlaying(){
+  var v = els.preview;
+  if(!v || !state.stream || state.voiceTest) return;
+  v.muted = true;
+  v.playsInline = true;
+  if(v.srcObject !== state.stream) v.srcObject = state.stream;
+  try{
+    var p = v.play();
+    if(p && p.catch) p.catch(function(){ /* o vigia tenta de novo */ });
+  }catch(e){}
+}
+var camSampleCanvas = document.createElement("canvas");
+camSampleCanvas.width = 48; camSampleCanvas.height = 27;
+var camSampleCtx = camSampleCanvas.getContext("2d", { willReadFrequently:true });
+function samplePreviewLuminance(){
+  var v = els.preview;
+  if(!v || v.readyState < 2 || !v.videoWidth) return null;
+  try{
+    camSampleCtx.drawImage(v, 0, 0, camSampleCanvas.width, camSampleCanvas.height);
+    return frameLuminance(camSampleCtx.getImageData(0, 0, camSampleCanvas.width, camSampleCanvas.height).data);
+  }catch(e){ return null; }
+}
+var CAM_REASON_LABEL = {
+  "sem-stream":"sem câmera", "trilha-encerrada":"trilha encerrada",
+  "trilha-muda":"câmera muda (outro app?)", "sem-quadros":"sem quadros",
+  "pausado":"imagem pausada", "congelado":"imagem congelada", "preto":"imagem preta"
+};
+function updateCameraDiag(){
+  if(els.stage.hidden) return;
+  if(state.voiceTest){ els.cameraDiag.textContent = "sem câmera (teste de voz)"; return; }
+  var v = els.preview;
+  var track = state.stream ? state.stream.getVideoTracks()[0] : null;
+  var now = Date.now();
+  // Quadros novos? currentTime andando ou contador de quadros subindo.
+  var quality = (v.getVideoPlaybackQuality && v.getVideoPlaybackQuality()) || null;
+  var frames = quality ? quality.totalVideoFrames : state.camFrames;
+  if(v.currentTime !== state.camLastTime || frames > state.camFpsMarkFrames){
+    if(v.currentTime !== state.camLastTime) state.camLastFrameAt = now;
+    state.camLastTime = v.currentTime;
+  }
+  if(state.camFpsMarkFrames === 0 && frames > 0){
+    state.camFpsMarkFrames = frames; // contador acumulado: marca a base
+    state.camFpsMarkAt = now;
+  }
+  if(now - state.camFpsMarkAt >= 1000){
+    state.camFps = Math.max(0, Math.round((frames - state.camFpsMarkFrames) * 1000 / (now - state.camFpsMarkAt)));
+    state.camFpsMarkFrames = frames;
+    state.camFpsMarkAt = now;
+  }
+  var health = previewHealth({
+    hasStream: !!state.stream,
+    trackState: track ? track.readyState : null,
+    trackMuted: track ? !!track.muted : false,
+    readyState: v.readyState, videoWidth: v.videoWidth,
+    paused: v.paused, lastFrameAt: state.camLastFrameAt, now: now,
+    luminance: samplePreviewLuminance()
+  });
+  var res = v.videoWidth ? (v.videoWidth + "×" + v.videoHeight) : "—";
+  els.cameraDiag.textContent = res + " · " +
+    (health.ok ? "ativa" : (CAM_REASON_LABEL[health.reason] || health.reason)) +
+    (state.camFps ? " · " + state.camFps + " fps" : "");
+  els.cameraDiag.className = health.ok ? "" : "bad";
+  if(health.ok){
+    state.camBadSince = 0;
+    els.cameraAlert.hidden = true;
+    els.cameraAlert.textContent = "";
+    return;
+  }
+  if(!state.camBadSince) state.camBadSince = now;
+  if(health.reason === "pausado" || health.reason === "congelado") ensurePreviewPlaying();
+  if(state.recording && now - state.camBadSince > 2000){
+    els.cameraAlert.textContent = health.reason === "preto"
+      ? "A imagem da câmera está preta há mais de 2 segundos (lente coberta ou pouca luz?). A voz e a gravação continuam — confira a lente; se não voltar, pare e prepare a câmera de novo."
+      : "A imagem da câmera parou (" + (CAM_REASON_LABEL[health.reason] || health.reason) + ") há mais de 2 segundos. Estou tentando religar o preview; a voz continua. Se não voltar, pare, volte ao roteiro e prepare a câmera de novo.";
+    els.cameraAlert.hidden = false;
+  }
+}
+function startCameraWatchdog(){
+  stopCameraWatchdog();
+  state.camLastTime = -1;
+  state.camLastFrameAt = Date.now();
+  state.camBadSince = 0;
+  state.camFpsMarkAt = Date.now();
+  state.camFpsMarkFrames = 0;
+  state.camFps = 0;
+  var v = els.preview;
+  if(v.requestVideoFrameCallback){
+    var countFrame = function(){
+      state.camFrames++;
+      if(state.camDiagInt) v.requestVideoFrameCallback(countFrame);
+    };
+    v.requestVideoFrameCallback(countFrame);
+  }
+  state.camDiagInt = setInterval(updateCameraDiag, 500);
+  updateCameraDiag();
+}
+function stopCameraWatchdog(){
+  if(state.camDiagInt){ clearInterval(state.camDiagInt); state.camDiagInt = null; }
+  els.cameraAlert.hidden = true;
+  els.cameraAlert.textContent = "";
+}
+["loadedmetadata","canplay","playing"].forEach(function(ev){
+  els.preview.addEventListener(ev, function(){ ensurePreviewPlaying(); updateCameraDiag(); });
+});
+els.preview.addEventListener("pause", function(){
+  if(!els.stage.hidden && state.stream && !state.voiceTest) ensurePreviewPlaying();
+});
 function prepare(){
   showEditError("");
   if(countWords(els.scriptInput.value)===0){
@@ -980,6 +1140,8 @@ function prepare(){
     els.stage.hidden = false;
     document.body.style.overflow = "hidden";
     requestWakeLock();
+    ensurePreviewPlaying();
+    startCameraWatchdog();
     requestAnimationFrame(function(){
       layoutGuide();
       setPos(0, false);
@@ -1034,6 +1196,7 @@ function leaveStage(){
   stopRecording(true);
   stopListening();
   stopVoskAudio();
+  stopCameraWatchdog();
   clearVoiceAlert();
   state.voiceTest = false;
   els.stage.classList.remove("voice-test");
@@ -1063,7 +1226,10 @@ function releaseWakeLock(){
   if(state.wakeLock){ state.wakeLock.release().catch(function(){}); state.wakeLock=null; }
 }
 document.addEventListener("visibilitychange", function(){
-  if(document.visibilityState==="visible" && !els.stage.hidden) requestWakeLock();
+  if(document.visibilityState==="visible" && !els.stage.hidden){
+    requestWakeLock();
+    ensurePreviewPlaying();
+  }
 });
 
 /* ================= Reconhecimento de voz =================
@@ -1512,14 +1678,22 @@ var canvasV = document.createElement("canvas"); canvasV.width=720;  canvasV.heig
 var ctxH = canvasH.getContext("2d");
 var ctxV = canvasV.getContext("2d");
 
-function drawFrame(){
-  var v = els.preview;
-  if(v.readyState >= 2 && v.videoWidth){
-    var vw=v.videoWidth, vh=v.videoHeight;
-    var ch = coverCrop(vw, vh, 16/9);
-    ctxH.drawImage(v, ch.x, ch.y, ch.w, ch.h, 0, 0, canvasH.width, canvasH.height);
-    var cv = coverCrop(vw, vh, 9/16);
-    ctxV.drawImage(v, cv.x, cv.y, cv.w, cv.h, 0, 0, canvasV.width, canvasV.height);
+function drawFrame(ts){
+  // v2.3: no máximo 30 desenhos/s (a captura é captureStream(30)).
+  // Antes era todo requestAnimationFrame — até 120/s numa tela de
+  // 120 Hz, dois drawImage de 1080p por vez, disputando CPU com o
+  // Vosk e os dois encoders até o preview apagar.
+  var now = (typeof ts === "number") ? ts : performance.now();
+  if(!state.recording || shouldDrawFrame(state.lastDrawAt, now, 30)){
+    state.lastDrawAt = now;
+    var v = els.preview;
+    if(v.readyState >= 2 && v.videoWidth){
+      var vw=v.videoWidth, vh=v.videoHeight;
+      var ch = coverCrop(vw, vh, 16/9);
+      ctxH.drawImage(v, ch.x, ch.y, ch.w, ch.h, 0, 0, canvasH.width, canvasH.height);
+      var cv = coverCrop(vw, vh, 9/16);
+      ctxV.drawImage(v, cv.x, cv.y, cv.w, cv.h, 0, 0, canvasV.width, canvasV.height);
+    }
   }
   if(state.recording) state.drawRaf = requestAnimationFrame(drawFrame);
 }
@@ -1599,6 +1773,10 @@ function startRecording(){
   recH.onstop = onStop;
   recV.onstop = onStop;
 
+  ensurePreviewPlaying(); // preview vivo antes de gravar (v2.3)
+  state.camBadSince = 0;
+  state.camLastFrameAt = Date.now();
+  state.lastDrawAt = 0;
   drawFrame(); // primeiro quadro antes de gravar
   state.recording = true;
   state.drawRaf = requestAnimationFrame(drawFrame);
