@@ -51,10 +51,10 @@ test("PNGs gerados têm assinatura e dimensões certas", () => {
   }
 });
 
-test("página liga manifest, tema e marcador v3.0", () => {
+test("página liga manifest, tema e marcador v3.1", () => {
   assert.ok(index.includes('<link rel="manifest" href="manifest.webmanifest">'));
   assert.ok(index.includes('<meta name="theme-color" content="#0b0e13">'));
-  assert.ok(index.includes("v3.0 — o texto rola e a voz comanda o ritmo"));
+  assert.ok(index.includes("v3.1 — paisagem sem zoom, rosto inteiro no quadro"));
 });
 
 test("fluxo de instalação: prompt, botão, instrução e standalone", () => {

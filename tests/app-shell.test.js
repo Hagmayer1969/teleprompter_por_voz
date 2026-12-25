@@ -117,8 +117,8 @@ check("palco limpo: só roteiro, gravar, tempo e botões discretos", () => {
   assert.ok(!stage.includes("version-tag\">v"), "sem marcador de versão poluindo o palco");
   assert.ok(!stage.includes("arraste para mover o texto</div>"), "alça sem texto");
 });
-check("marcador v3.0 discreto no painel", () => {
-  assert.ok(html.includes("v3.0 — o texto rola e a voz comanda o ritmo"));
+check("marcador v3.1 discreto no painel", () => {
+  assert.ok(html.includes("v3.1 — paisagem sem zoom, rosto inteiro no quadro"));
 });
 check("v2.8: controles longe do rodapé, com safe-area e botão grande", () => {
   assert.ok(html.includes("--controls-bottom:calc(34px + env(safe-area-inset-bottom,0px))"),

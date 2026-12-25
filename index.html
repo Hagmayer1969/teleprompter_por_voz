@@ -196,6 +196,18 @@
     .prompter{height:min(60dvh,calc(var(--font-size)*8.6))}
     .side-tag{display:none}
   }
+  /* v3.1 paisagem: preview SEM zoom. O stream pode continuar em
+     retrato ao girar o aparelho; object-fit:cover recortava uma faixa
+     horizontal do rosto (zoom/corte do print de 25/12). Contain mostra
+     o quadro inteiro, com margem — o que ele ve e o que grava. */
+  @media (orientation:landscape){
+    #preview{object-fit:contain;background:#000}
+    .prompter{height:min(52dvh,calc(var(--font-size)*6.4));width:min(860px,76vw)}
+    .rec-badge{bottom:calc(112px + env(safe-area-inset-bottom,0px));left:calc(12px + env(safe-area-inset-left,0px))}
+    #guide .guide-tag,.side-tag{bottom:calc(112px + env(safe-area-inset-bottom,0px))}
+    .controls{flex-wrap:nowrap;padding-left:calc(14px + env(safe-area-inset-left,0px));padding-right:calc(14px + env(safe-area-inset-right,0px))}
+    .ctl{min-height:48px;padding:7px 13px;white-space:nowrap}
+  }
   .prompter.dragging{cursor:grabbing;border-color:var(--amber)}
   .drag-handle{
     position:absolute;top:6px;left:50%;transform:translateX(-50%);z-index:2;
@@ -447,7 +459,7 @@
   <p class="sub">Cole o roteiro, prepare a câmera e grave uma vez só: saem dois arquivos,
     o <strong>horizontal</strong> para o YouTube e o <strong>vertical</strong> para Reels e Shorts.
     O texto rola contínuo e a sua voz comanda o ritmo — pausou, ele desacelera e para junto; retomando, volta a rolar.</p>
-  <p class="sub" style="margin-top:-8px"><strong>v3.0 — o texto rola e a voz comanda o ritmo</strong>: desenho invertido a pedido do teste real. O texto não espera mais o reconhecimento palavra a palavra (que travava e atrasava): ele <strong>rola de forma contínua e suave</strong> num ritmo base ajustável em Ajustes, e a <strong>detecção da sua voz</strong> acelera, desacelera e para a rolagem junto com você — pausou, para; retomou, volta. O reconhecimento virou só calibração ocasional de posição: se atrasar ou falhar, a rolagem continua pelo ritmo, sem travar. Agora aparecem <strong>5–6 linhas</strong>, com a linha atual perto do topo do bloco, para enxergar o que vem depois sem adivinhar. Botão discreto no palco pausa/retoma a rolagem. Abre direto no palco, tela limpa sem medidores (diagnóstico só pelo interruptor em Ajustes), texto móvel com posição salva e gravação nos dois formatos.</p>
+  <p class="sub" style="margin-top:-8px"><strong>v3.1 — paisagem sem zoom, rosto inteiro no quadro</strong>: no teste em horizontal o rosto ocupava a tela cortado — o stream em retrato era recortado para preencher a paisagem. Agora a câmera é pedida já na orientação do aparelho (deitado, 1280×720), o preview em paisagem mostra o quadro inteiro sem recorte e a gravação horizontal acompanha esse enquadramento, sem surpresa. Texto, gravar/parar, tempo e Pausar texto ficam visíveis e alcançáveis deitado. Mantém a v3.0: o texto rola e a voz comanda o ritmo, desenho invertido a pedido do teste real. O texto não espera mais o reconhecimento palavra a palavra (que travava e atrasava): ele <strong>rola de forma contínua e suave</strong> num ritmo base ajustável em Ajustes, e a <strong>detecção da sua voz</strong> acelera, desacelera e para a rolagem junto com você — pausou, para; retomou, volta. O reconhecimento virou só calibração ocasional de posição: se atrasar ou falhar, a rolagem continua pelo ritmo, sem travar. Agora aparecem <strong>5–6 linhas</strong>, com a linha atual perto do topo do bloco, para enxergar o que vem depois sem adivinhar. Botão discreto no palco pausa/retoma a rolagem. Abre direto no palco, tela limpa sem medidores (diagnóstico só pelo interruptor em Ajustes), texto móvel com posição salva e gravação nos dois formatos.</p>
 
   <div class="voice-banner" id="voiceBanner" hidden role="alert">
     <strong id="voiceBannerTitle">A voz não funciona aqui dentro</strong>
@@ -774,6 +786,33 @@ function coverCrop(srcW, srcH, targetRatio){
   if(srcRatio > targetRatio){ h=srcH; w=Math.round(srcH*targetRatio); }
   else { w=srcW; h=Math.round(srcW/targetRatio); }
   return { x:Math.round((srcW-w)/2), y:Math.round((srcH-h)/2), w:w, h:h };
+}
+/* v3.1: constraints da câmera na orientação do aparelho. Pedir sempre
+ * 1920x1080 fazia o Chrome entregar stream em retrato (1080x1920) ao
+ * abrir em pé; ao girar para paisagem, o cover recortava uma faixa do
+ * rosto (zoom do print de 25/12). Deitado, pede paisagem de verdade. */
+function cameraVideoConstraints(landscape){
+  return landscape
+    ? { facingMode:"user", width:{ideal:1920}, height:{ideal:1080},
+        aspectRatio:{ideal:16/9}, frameRate:{ideal:30} }
+    : { facingMode:"user", width:{ideal:1080}, height:{ideal:1920},
+        aspectRatio:{ideal:9/16}, frameRate:{ideal:30} };
+}
+/* v3.1: como desenhar a fonte no canvas de cada formato.
+ * Fonte em retrato -> canvas horizontal: CONTAIN (quadro inteiro com
+ * barras laterais), nunca cover — cover aqui e o zoom que cortava o
+ * rosto. Nos demais casos cover centrado (o formato secundario recorta
+ * o centro, como a guia 9:16 ja mostra no palco). */
+function frameFit(srcW, srcH, dstW, dstH){
+  if(srcW < srcH && dstW > dstH){
+    var scale = Math.min(dstW/srcW, dstH/srcH);
+    var dw = Math.round(srcW*scale), dh = Math.round(srcH*scale);
+    return { mode:"contain", sx:0, sy:0, sw:srcW, sh:srcH,
+             dx:Math.round((dstW-dw)/2), dy:Math.round((dstH-dh)/2), dw:dw, dh:dh };
+  }
+  var c = coverCrop(srcW, srcH, dstW/dstH);
+  return { mode:"cover", sx:c.x, sy:c.y, sw:c.w, sh:c.h,
+           dx:0, dy:0, dw:dstW, dh:dstH };
 }
 /* Nível de um bloco PCM Float32 (-1..1): RMS e pico para o medidor. */
 function audioLevel(samples){
@@ -1296,7 +1335,7 @@ function renderCompat(){
       note:(window.MediaRecorder && hasCanvasStream)
         ? "Este navegador grava em " + (mime.indexOf("mp4")>-1 ? "MP4" : "WebM") + "."
         : "Gravação não suportada neste navegador." },
-    { ok:("serviceWorker" in navigator), title:"Aplicativo instalável e offline (v3.0)",
+    { ok:("serviceWorker" in navigator), title:"Aplicativo instalável e offline (v3.1)",
       note:("serviceWorker" in navigator)
         ? (isStandaloneApp() ? "Rodando como aplicativo instalado." : "Dá para instalar pelo botão abaixo ou pelo menu do Chrome; depois da primeira visita abre offline.")
         : "Este navegador não instala aplicativo nem guarda a página offline." },
@@ -1534,8 +1573,9 @@ function layoutGuide(){
   if(!W || !H) return;
   var vw = els.preview.videoWidth || 1920;
   var vh = els.preview.videoHeight || 1080;
-  // Como o vídeo (cover, espelhado) aparece na tela:
-  var scale = Math.max(W/vw, H/vh);
+  // Como o vídeo aparece na tela: cover em retrato, contain em
+  // paisagem (v3.1, sem zoom/corte do rosto), espelhado.
+  var scale = (W > H) ? Math.min(W/vw, H/vh) : Math.max(W/vw, H/vh);
   var dispW = vw*scale, dispH = vh*scale;
   var offX = (W-dispW)/2, offY = (H-dispH)/2;
   // Recorte vertical real, no centro da imagem da câmera:
@@ -1794,6 +1834,26 @@ function endPrompterPointer(e, cancelled){
 els.prompter.addEventListener("pointerup", function(e){ endPrompterPointer(e, false); });
 els.prompter.addEventListener("pointercancel", function(e){ endPrompterPointer(e, true); });
 
+/* v3.1: ao girar o aparelho, pede o stream na nova orientacao sem
+ * derrubar a sessao. Gravando, nao troca nada (preview contain ja
+ * protege o enquadramento; trocar stream no meio arriscaria a
+ * gravacao e o audio do Vosk). */
+function syncCameraOrientation(){
+  var landscape = window.innerWidth > window.innerHeight;
+  applyPrompterPosition();
+  layoutGuide();
+  centerOnCurrent(false);
+  if(!state.stream || state.recording || state.countingDown) return;
+  if(state.camLandscape === landscape) return;
+  state.camLandscape = landscape;
+  var track = state.stream.getVideoTracks && state.stream.getVideoTracks()[0];
+  if(!track || !track.applyConstraints) return;
+  var c = cameraVideoConstraints(landscape);
+  track.applyConstraints({ width:c.width, height:c.height,
+    aspectRatio:c.aspectRatio, frameRate:c.frameRate })
+    .then(function(){ ensurePreviewPlaying(); layoutGuide(); })
+    .catch(function(){ /* mantem o stream atual; contain protege */ });
+}
 function prepare(fromPanel){
   showEditError("");
   if(countWords(els.scriptInput.value)===0){
@@ -1826,8 +1886,9 @@ function prepare(fromPanel){
   els.prepareBtn.disabled = true;
   var prepareLabel = els.prepareBtn.innerHTML;
   els.prepareBtn.textContent = "Abrindo câmera…";
+  state.camLandscape = window.innerWidth > window.innerHeight;
   navigator.mediaDevices.getUserMedia({
-    video:{ facingMode:"user", width:{ideal:1920}, height:{ideal:1080}, frameRate:{ideal:30} },
+    video:cameraVideoConstraints(state.camLandscape),
     audio:{ echoCancellation:false, noiseSuppression:false, autoGainControl:true }
   }).then(function(stream){
     state.stream = stream;
@@ -2523,10 +2584,12 @@ function drawFrame(ts){
     var v = els.preview;
     if(v.readyState >= 2 && v.videoWidth){
       var vw=v.videoWidth, vh=v.videoHeight;
-      var ch = coverCrop(vw, vh, 16/9);
-      ctxH.drawImage(v, ch.x, ch.y, ch.w, ch.h, 0, 0, canvasH.width, canvasH.height);
-      var cv = coverCrop(vw, vh, 9/16);
-      ctxV.drawImage(v, cv.x, cv.y, cv.w, cv.h, 0, 0, canvasV.width, canvasV.height);
+      var fh = frameFit(vw, vh, canvasH.width, canvasH.height);
+      ctxH.fillStyle = "#000"; ctxH.fillRect(0,0,canvasH.width,canvasH.height);
+      ctxH.drawImage(v, fh.sx, fh.sy, fh.sw, fh.sh, fh.dx, fh.dy, fh.dw, fh.dh);
+      var fv = frameFit(vw, vh, canvasV.width, canvasV.height);
+      ctxV.fillStyle = "#000"; ctxV.fillRect(0,0,canvasV.width,canvasV.height);
+      ctxV.drawImage(v, fv.sx, fv.sy, fv.sw, fv.sh, fv.dx, fv.dy, fv.dw, fv.dh);
     }
   }
   if(state.recording) state.drawRaf = requestAnimationFrame(drawFrame);
@@ -2764,18 +2827,10 @@ els.preview.addEventListener("loadedmetadata", layoutGuide);
 var resizeTimer=null;
 window.addEventListener("resize", function(){
   clearTimeout(resizeTimer);
-  resizeTimer = setTimeout(function(){
-    applyPrompterPosition();
-    layoutGuide();
-    centerOnCurrent(false);
-  }, 120);
+  resizeTimer = setTimeout(syncCameraOrientation, 120);
 });
 window.addEventListener("orientationchange", function(){
-  setTimeout(function(){
-    applyPrompterPosition();
-    layoutGuide();
-    centerOnCurrent(false);
-  }, 350);
+  setTimeout(syncCameraOrientation, 350);
 });
 document.addEventListener("keydown", function(e){
   if(!els.editScreen.hidden || !els.results.hidden) return;

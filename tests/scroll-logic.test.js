@@ -159,7 +159,7 @@ check("mais linhas visíveis e linha atual perto do topo (v3.0)", () => {
   assert.ok(html.includes("els.prompter.clientHeight * 0.30"), "linha atual perto do topo");
   assert.ok(html.includes('id="scrollPauseBtn"'), "botão discreto de pausar a rolagem");
   assert.ok(html.includes('id="paceRange"'), "ritmo base ajustável nos Ajustes");
-  assert.ok(html.includes("v3.0 — o texto rola e a voz comanda o ritmo"), "marcador v3.0");
+  assert.ok(html.includes("v3.1 — paisagem sem zoom, rosto inteiro no quadro"), "marcador v3.1");
 });
 
 console.log("\n" + passed + " testes verdes");
