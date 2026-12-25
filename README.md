@@ -2,6 +2,8 @@
 
 Protótipo web de teleprompter que rola o roteiro conforme você fala, sem precisar ajustar velocidade, e grava o vídeo em dois formatos ao mesmo tempo: horizontal (1280×720) e vertical (720×1280).
 
+**v2.7 — abre direto no palco, tela limpa.** Feedback do teste: ainda abria a "versão site" antes do palco e os medidores poluíam a tela. Agora o palco é o primeiro elemento do documento (primeiro quadro já é a tela de gravação, sem piscar página — a biblioteca de voz carrega sob demanda, sem travar a abertura) e abre direto nele **sempre**, inclusive na primeira visita: sem roteiro salvo, o palco mostra um convite discreto "Colar roteiro" e todo o processo (colar/editar roteiro, ajustes, baixar a voz, instalar) fica em painéis sobre o palco. **Nenhum medidor aparece por padrão** — sem barra de microfone, sem números de reconhecimento, sem estado de câmera, sem contador: na tela ficam o texto com destaque, o botão de gravar com um ponto discreto indicando a voz ouvindo, o tempo de gravação e os botões Roteiro/Ajustes. O diagnóstico continua existindo só atrás do interruptor **"Mostrar diagnóstico"** em Ajustes (desligado por padrão, escolha lembrada), para depuração quando pedida; alertas de erro reais (câmera preta, voz não baixada) seguem aparecendo curtos e claros. Controles secundários (ouvir/pausar voz, palavra anterior/seguinte, reiniciar, guia 9:16, fundo) saíram do palco para o painel de Ajustes.
+
 **v2.6 — tela de aplicativo: abre direto no palco e o texto é móvel.** Feedback do teste real: salvar o link e abrir caía numa "página" de edição, e o texto fixo no topo dava nítida impressão de leitura. Agora o aplicativo abre direto na tela de gravação (câmera em tela cheia, texto sobreposto, câmera preparada automaticamente quando já há roteiro salvo; na primeira visita o painel de edição abre sobre o palco já com o exemplo). Roteiro e ajustes viraram um painel por cima do palco, com "Voltar ao palco" — abrir o painel não desliga câmera nem voz. O **bloco de texto é arrastável com o dedo** para qualquer posição (perto da lente, lados, centro), inclusive durante a gravação, com a posição salva no aparelho; toque curto numa palavra continua reposicionando a leitura (arrasto só depois de 10 px). Presets rápidos (lente/centro/esquerda/direita — os lados estreitam o bloco para encostar de verdade) e largura do bloco ajustável. Diagnóstico recolhido por padrão, atrás do botão "Diagnóstico".
 
 **v2.5 — PWA instalável: ícone na tela inicial, tela cheia e uso offline depois da primeira visita.** Protótipo provado no Poco X5 em 25/12/2026: voz acompanhando o texto durante a gravação, câmera ativa e os dois arquivos com imagem e som.
@@ -25,8 +27,8 @@ Mesmo código da página, sem Play Store e sem APK: instala pelo Chrome e vira u
 
 ## Como usar
 
-1. Abra pelo ícone (ou no **Chrome do Android**: https://hagmayer1969.github.io/teleprompter_por_voz/). Com roteiro salvo, cai **direto na tela de gravação**, com a câmera preparada — a permissão de câmera/microfone continua sendo sua, no aviso do navegador. Na primeira vez, o painel de roteiro abre sobre a tela já com um exemplo.
-2. Na primeira vez, no painel, toque em **"Baixar voz no aparelho"** (modelo em português de 32 MB, de preferência no Wi-Fi). Ele fica guardado no aparelho; nas próximas vezes carrega direto.
+1. Abra pelo ícone (ou no **Chrome do Android**: https://hagmayer1969.github.io/teleprompter_por_voz/). Cai **direto na tela de gravação**, sem passar por página — com roteiro salvo a câmera já vem preparada (a permissão continua sendo sua, no aviso do navegador); na primeira vez, a tela mostra o convite **Colar roteiro**.
+2. Na primeira vez, toque em **Colar roteiro**, cole o texto e, no mesmo painel, toque em **"Baixar voz no aparelho"** (modelo em português de 32 MB, de preferência no Wi-Fi). Ele fica guardado no aparelho; nas próximas vezes carrega direto.
 3. Cole o roteiro no painel (**Roteiro**/**Ajustes** sobre a tela de gravação), ajuste letra, transparência e largura, e toque em **"Voltar ao palco"**.
 4. **Arraste o bloco de texto** para onde não pareça leitura — perto da lente costuma funcionar melhor. A posição fica salva. Fale olhando para a lente e grave; a palavra atual fica destacada. Se improvisar e o texto se perder, toque na palavra onde você está.
 5. Ao parar, baixe os dois arquivos: horizontal e vertical, com o mesmo áudio.
@@ -41,7 +43,7 @@ Mesmo código da página, sem Play Store e sem APK: instala pelo Chrome e vira u
 ## Limites honestos
 
 - O modelo pequeno em português é menos preciso que o reconhecimento do Google: pode errar palavras, principalmente nomes próprios e termos incomuns. O casamento tolerante com o roteiro compensa parte disso, e o toque na palavra reposiciona.
-- Há um atraso inevitável entre falar a palavra e o reconhecedor confirmá-la (a palavra precisa ser pronunciada para ser reconhecida). Na v2.3 o delay percebido era maior que isso, causado pela lógica de avanço; a v2.4 remove esse atraso artificial. O que resta é a latência real de reconhecimento, e o diagnóstico no palco (parcial em ms + destaque × ouvido) mostra onde ela está.
+- Há um atraso inevitável entre falar a palavra e o reconhecedor confirmá-la (a palavra precisa ser pronunciada para ser reconhecida). Na v2.3 o delay percebido era maior que isso, causado pela lógica de avanço; a v2.4 remove esse atraso artificial. O que resta é a latência real de reconhecimento, e o diagnóstico (interruptor em Ajustes: parcial em ms + destaque × ouvido) mostra onde ela está.
 - Reconhecer no aparelho consome CPU/bateria junto com a gravação dupla — grave com o celular carregando quando der.
 
 ## Privacidade

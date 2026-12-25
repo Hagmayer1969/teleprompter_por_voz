@@ -13,7 +13,6 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Teleprompter">
 <title>Teleprompter por voz</title>
-<script src="https://cdn.jsdelivr.net/npm/vosk-browser@0.0.5/dist/vosk.js"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700;800&family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet">
@@ -211,7 +210,24 @@
   }
   .stage-prepare .btn{width:100%}
   .diag-extra{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;width:100%}
-  #diagBtn{min-height:34px;padding:4px 11px;font-size:12px}
+  /* v2.7: tela limpa — medidores so atras do interruptor em Ajustes */
+  .script-invite{
+    position:absolute;left:50%;top:56%;transform:translate(-50%,-50%);z-index:6;
+    width:min(420px,88vw);text-align:center;color:var(--muted);font-size:16px;line-height:1.5;
+  }
+  .script-invite .btn{width:100%;margin-top:12px}
+  .voice-dot{
+    width:11px;height:11px;border-radius:50%;background:var(--faint);flex:none;
+    display:inline-block;vertical-align:middle;
+  }
+  .voice-dot.listening{background:var(--teal)}
+  .voice-dot.error{background:var(--red)}
+  @media (prefers-reduced-motion:no-preference){
+    .voice-dot.listening{animation:blink 1.6s ease-in-out infinite}
+  }
+  #stage.recording .drag-handle{display:none}
+  .panel-controls{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+  .panel-controls .ctl{background:var(--panel-2)}
   #stage.voice-test .camera-placeholder{top:36%}
   #stage.voice-test .stage-prepare{top:64%}
   .prompter .track{
@@ -327,10 +343,79 @@
 </style>
 </head>
 <body>
-<div class="update-banner" id="updateBanner" hidden role="alert">
-  <p><strong>Nova versão disponível.</strong> Recarregue para usar a mais recente — seu roteiro continua salvo.</p>
-  <button class="btn amber" id="updateBtn" type="button">Recarregar</button>
-</div>
+
+
+<!-- ============ TELA 2: PALCO ============ -->
+<section id="stage" aria-label="Teleprompter e gravação">
+  <div class="stage-main">
+    <div class="media-wrap" id="mediaWrap">
+      <video id="preview" autoplay muted playsinline aria-label="Prévia da câmera frontal"></video>
+      <div class="camera-placeholder" id="cameraPlaceholder" hidden>
+        <strong>Teste de voz — sem câmera</strong>
+        Fale o roteiro em voz alta e veja a palavra destacada andar.
+        Este teste usa a voz do Chrome. Na gravação, quem ouve é a voz no aparelho (Vosk), pelo mesmo áudio do vídeo.
+      </div>
+      <div class="shade" id="shadeL"></div>
+      <div class="shade" id="shadeR"></div>
+      <div id="guide" aria-hidden="true"></div>
+      <span class="side-tag" id="sideTagL" hidden></span>
+      <span class="side-tag" id="sideTagR" hidden></span>
+      <div class="script-invite" id="scriptInvite" hidden>
+        Cole o roteiro para começar — ele fica salvo neste aparelho.
+        <button class="btn primary" id="scriptInviteBtn" type="button">Colar roteiro</button>
+      </div>
+      <div class="stage-prepare" id="stagePrepare" hidden>
+        <button class="btn primary" id="stagePrepareBtn" type="button">Preparar câmera e microfone</button>
+      </div>
+      <div class="rec-badge" id="recBadge" hidden><span class="rec-dot"></span><span id="timer">00:00</span></div>
+      <div id="countdown" hidden aria-live="assertive">3</div>
+    </div>
+
+    <div class="prompter" id="prompter" aria-label="Roteiro. Arraste para mover o texto; toque numa palavra para reposicionar a leitura.">
+      <div class="drag-handle" aria-hidden="true" title="Arraste para mover o texto">⠿</div>
+      <div class="reading-line" id="readingLine"></div>
+      <div class="track" id="track"></div>
+      <div class="fade top"></div>
+      <div class="fade bottom"></div>
+    </div>
+  </div>
+
+  <div class="stage-bottom">
+  <div class="voice-alert" id="cameraAlert" hidden role="alert"></div>
+  <div class="voice-alert" id="voiceAlert" hidden role="alert"></div>
+  <div class="diag" id="diagRow" hidden>
+    <span class="status-pill" id="voiceStatus" role="status"><span class="pulse"></span><span id="voiceStatusText">Voz parada</span></span>
+    <span class="progress-wrap">
+      <span id="progressText">0 de 0 palavras</span>
+      <span class="progress-bar" aria-hidden="true"><i id="progressFill"></i></span>
+    </span>
+    <div class="diag-extra" id="diagExtra">
+      <span id="lastHeard" aria-label="Última frase reconhecida"></span>
+      <span id="posDiag" aria-label="Destaque comparado à última palavra reconhecida"></span>
+      <span class="audio-meter" aria-label="Nível do microfone">
+        <span>Mic</span><span class="bar" aria-hidden="true"><i id="audioMeterFill"></i></span>
+        <span id="audioDiag">áudio aguardando</span>
+      </span>
+      <span class="camera-meter" aria-label="Estado da câmera">
+        <span>Câmera</span><span id="cameraDiag">aguardando</span>
+      </span>
+    </div>
+  </div>
+
+  <div class="controls">
+    <button class="ctl" id="backBtn" type="button">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5"/><path d="m12 19-7-7 7-7"/></svg>
+      Roteiro</button>
+    <div class="record-stack">
+      <button id="recordBtn" type="button" aria-label="Gravar"><span class="core"></span></button>
+      <span class="record-label"><span class="voice-dot" id="voiceDot" role="status" aria-label="Voz parada"></span> <span id="recordLabel">Gravar</span></span>
+    </div>
+    <button class="ctl" id="settingsBtn" type="button" aria-label="Ajustes de leitura e posição do texto">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+      Ajustes</button>
+  </div>
+  </div>
+</section>
 
 <!-- ============ PAINEL: ROTEIRO E AJUSTES (sobre o palco) ============ -->
 <main class="edit-wrap" id="editScreen" hidden aria-label="Roteiro e ajustes">
@@ -343,7 +428,7 @@
   <p class="sub">Cole o roteiro, prepare a câmera e grave uma vez só: saem dois arquivos,
     o <strong>horizontal</strong> para o YouTube e o <strong>vertical</strong> para Reels e Shorts.
     Sem ajustar velocidade — pausou, o texto espera; acelerou, ele acompanha.</p>
-  <p class="sub" style="margin-top:-8px"><strong>v2.6 — tela de aplicativo: abre direto no palco e o texto é móvel</strong> (arraste o bloco de texto para onde não pareça leitura; a posição fica salva). PWA instalável, voz no aparelho com gramática do roteiro, câmera vigiada e avanço confiante. O teste só de voz continua usando o reconhecimento do Chrome.</p>
+  <p class="sub" style="margin-top:-8px"><strong>v2.7 — abre direto no palco, tela limpa</strong>: o primeiro quadro já é a tela de gravação, sem passar por página; todo o processo (colar roteiro, ajustes, baixar a voz, instalar) fica em painéis sobre o palco. Medidores só aparecem com "Mostrar diagnóstico" ligado em Ajustes. Texto móvel com posição salva, voz no aparelho com gramática do roteiro e gravação nos dois formatos.</p>
 
   <div class="voice-banner" id="voiceBanner" hidden role="alert">
     <strong id="voiceBannerTitle">A voz não funciona aqui dentro</strong>
@@ -402,6 +487,26 @@
         </div>
         <p style="color:var(--muted);font-size:14px;line-height:1.5;margin:6px 0 0">
           Bloco mais estreito deixa o texto encostar num lado da tela, longe do centro do rosto.</p>
+        <div class="panel-controls" role="group" aria-label="Controles da leitura">
+    <button class="ctl" id="voiceBtn" type="button" aria-pressed="false">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/></svg>
+      <span id="voiceBtnText">Ouvir voz</span></button>
+    <button class="ctl" id="prevWordBtn" type="button" aria-label="Voltar uma palavra" title="Voltar uma palavra">‹</button>
+    <button class="ctl" id="nextWordBtn" type="button" aria-label="Avançar uma palavra" title="Avançar uma palavra">›</button>
+    <button class="ctl" id="restartBtn" type="button">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
+      Reiniciar</button>
+    <button class="ctl" id="guideBtn" type="button" aria-pressed="true">Guia 9:16</button>
+    <label class="opacity-ctl" for="stageOpacityRange">Fundo
+      <input type="range" id="stageOpacityRange" min="10" max="85" step="5" value="45"
+        aria-label="Transparência do fundo do texto">
+    </label>
+        </div>
+        <label class="check-row" for="diagCheck">
+          <input type="checkbox" id="diagCheck">
+          <span>Mostrar diagnóstico
+            <small>Medidores de microfone, câmera e reconhecimento no palco. Desligado, a tela fica limpa.</small></span>
+        </label>
         <label class="check-row" for="countdownCheck">
           <input type="checkbox" id="countdownCheck" checked>
           <span>Contagem de 3 segundos antes de gravar
@@ -457,88 +562,10 @@
  </div>
 </main>
 
-<!-- ============ TELA 2: PALCO ============ -->
-<section id="stage" aria-label="Teleprompter e gravação">
-  <div class="stage-main">
-    <div class="media-wrap" id="mediaWrap">
-      <video id="preview" autoplay muted playsinline aria-label="Prévia da câmera frontal"></video>
-      <div class="camera-placeholder" id="cameraPlaceholder" hidden>
-        <strong>Teste de voz — sem câmera</strong>
-        Fale o roteiro em voz alta e veja a palavra destacada andar.
-        Este teste usa a voz do Chrome. Na gravação, quem ouve é a voz no aparelho (Vosk), pelo mesmo áudio do vídeo.
-      </div>
-      <div class="shade" id="shadeL"></div>
-      <div class="shade" id="shadeR"></div>
-      <div id="guide"><span class="guide-tag">vertical 9:16</span></div>
-      <span class="side-tag" id="sideTagL">só no horizontal</span>
-      <span class="side-tag" id="sideTagR">só no horizontal</span>
-      <span class="version-tag">v2.6 · texto móvel — arraste o bloco</span>
-      <div class="stage-prepare" id="stagePrepare" hidden>
-        <button class="btn primary" id="stagePrepareBtn" type="button">Preparar câmera e microfone</button>
-      </div>
-      <div class="rec-badge" id="recBadge" hidden><span class="rec-dot"></span><span id="timer">00:00</span></div>
-      <div id="countdown" hidden aria-live="assertive">3</div>
-    </div>
-
-    <div class="prompter" id="prompter" aria-label="Roteiro. Arraste para mover o texto; toque numa palavra para reposicionar a leitura.">
-      <div class="drag-handle" aria-hidden="true">⠿ arraste para mover o texto</div>
-      <div class="reading-line" id="readingLine"></div>
-      <div class="track" id="track"></div>
-      <div class="fade top"></div>
-      <div class="fade bottom"></div>
-    </div>
-  </div>
-
-  <div class="stage-bottom">
-  <div class="voice-alert" id="cameraAlert" hidden role="alert"></div>
-  <div class="voice-alert" id="voiceAlert" hidden role="alert"></div>
-  <div class="diag">
-    <span class="status-pill" id="voiceStatus" role="status"><span class="pulse"></span><span id="voiceStatusText">Voz parada</span></span>
-    <span class="progress-wrap">
-      <span id="progressText">0 de 0 palavras</span>
-      <span class="progress-bar" aria-hidden="true"><i id="progressFill"></i></span>
-    </span>
-    <button class="ctl" id="diagBtn" type="button" aria-pressed="false" aria-label="Mostrar diagnóstico">Diagnóstico</button>
-    <div class="diag-extra" id="diagExtra" hidden>
-      <span id="lastHeard" aria-label="Última frase reconhecida"></span>
-      <span id="posDiag" aria-label="Destaque comparado à última palavra reconhecida"></span>
-      <span class="audio-meter" aria-label="Nível do microfone">
-        <span>Mic</span><span class="bar" aria-hidden="true"><i id="audioMeterFill"></i></span>
-        <span id="audioDiag">áudio aguardando</span>
-      </span>
-      <span class="camera-meter" aria-label="Estado da câmera">
-        <span>Câmera</span><span id="cameraDiag">aguardando</span>
-      </span>
-    </div>
-  </div>
-
-  <div class="controls">
-    <button class="ctl" id="backBtn" type="button">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5"/><path d="m12 19-7-7 7-7"/></svg>
-      Roteiro</button>
-    <button class="ctl" id="settingsBtn" type="button" aria-label="Ajustes de leitura e posição do texto">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
-      Ajustes</button>
-    <button class="ctl" id="voiceBtn" type="button" aria-pressed="false">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/></svg>
-      <span id="voiceBtnText">Ouvir voz</span></button>
-    <button class="ctl" id="prevWordBtn" type="button" aria-label="Voltar uma palavra" title="Voltar uma palavra">‹</button>
-    <div class="record-stack">
-      <button id="recordBtn" type="button" aria-label="Gravar"><span class="core"></span></button>
-      <span class="record-label" id="recordLabel">Gravar</span>
-    </div>
-    <button class="ctl" id="nextWordBtn" type="button" aria-label="Avançar uma palavra" title="Avançar uma palavra">›</button>
-    <button class="ctl" id="restartBtn" type="button">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
-      Reiniciar</button>
-    <label class="opacity-ctl" for="stageOpacityRange">Fundo
-      <input type="range" id="stageOpacityRange" min="10" max="85" step="5" value="45"
-        aria-label="Transparência do fundo do texto">
-    </label>
-    <button class="ctl" id="guideBtn" type="button" aria-pressed="true">Guia 9:16</button>
-  </div>
-  </div>
-</section>
+<div class="update-banner" id="updateBanner" hidden role="alert">
+  <p><strong>Nova versão disponível.</strong> Recarregue para usar a mais recente — seu roteiro continua salvo.</p>
+  <button class="btn amber" id="updateBtn" type="button">Recarregar</button>
+</div>
 
 <!-- ============ RESULTADOS ============ -->
 <div id="results" hidden role="dialog" aria-modal="true" aria-labelledby="resultsTitle">
@@ -832,12 +859,21 @@ function previewHealth(s){
     return { ok:false, reason:"preto" };
   return { ok:true, reason:"ok" };
 }
-/* v2.6 — tela de aplicativo e texto móvel.
- * Abertura: com roteiro salvo, cai direto no palco (câmera preparada
- * automaticamente); sem roteiro salvo (primeira visita), o painel de
- * edição abre sobre o palco já com o exemplo. */
+/* v2.7 — abre DIRETO no palco, sempre: o primeiro quadro já é a tela
+ * de gravação, sem piscar "versão site", nem na primeira visita.
+ * Sem roteiro salvo, o palco mostra um convite discreto para colar o
+ * roteiro (painel sobre o palco); com roteiro, a câmera é preparada
+ * automaticamente. */
 function initialAppMode(savedScript){
-  return (savedScript && String(savedScript).trim().length>0) ? "palco" : "painel";
+  return "palco";
+}
+function needsScriptInvite(savedScript){
+  return !(savedScript && String(savedScript).trim().length>0);
+}
+/* Diagnóstico (medidores) desligado por padrão: só aparece com o
+ * interruptor explícito em Ajustes, lembrado no aparelho. */
+function diagnosticEnabled(saved){
+  return saved === "1";
 }
 /* Posição do bloco de texto em frações da tela: cx = centro horizontal
  * (0..1), top = topo (0..1). Fração sobrevive a rotação/troca de
@@ -918,7 +954,8 @@ var els = {
   metaH:$("metaH"), metaV:$("metaV"),
   againBtn:$("againBtn"), editAgainBtn:$("editAgainBtn"),
   closePanelBtn:$("closePanelBtn"), settingsBtn:$("settingsBtn"),
-  diagBtn:$("diagBtn"), diagExtra:$("diagExtra"),
+  diagRow:$("diagRow"), diagExtra:$("diagExtra"), diagCheck:$("diagCheck"),
+  scriptInvite:$("scriptInvite"), scriptInviteBtn:$("scriptInviteBtn"), voiceDot:$("voiceDot"),
   stagePrepare:$("stagePrepare"), stagePrepareBtn:$("stagePrepareBtn"),
   widthRange:$("widthRange"), widthOut:$("widthOut")
 };
@@ -953,7 +990,7 @@ var state = {
   camDiagInt:null, camLastTime:-1, camLastFrameAt:0, camBadSince:0,
   camFrames:0, camFps:0, camFpsMarkAt:0, camFpsMarkFrames:0, lastDrawAt:0,
   builtScript:"", prompterPos:{cx:0.5, top:0.012}, prompterWidthPct:92,
-  drag:null, diagOpen:false
+  drag:null, diagOpen:false, voskLibLoading:null
 };
 
 var SpeechRecognitionCtor = window.SpeechRecognition || window.webkitSpeechRecognition || null;
@@ -1009,15 +1046,15 @@ function renderCompat(){
   var items = [
     { ok:hasCam, title:"Câmera e microfone",
       note:hasCam ? "O navegador pede permissão ao preparar." : "Indisponível aqui. Abra no Chrome do Android, com HTTPS." },
-    { ok:!!window.Vosk, title:"Voz no aparelho durante a gravação",
-      note:window.Vosk ? "Vosk em português ouve o mesmo áudio da gravação, restrito às palavras do seu roteiro para responder mais rápido. Modelo de 32 MB baixado uma vez." : "Biblioteca de voz não carregou (sem internet?): recarregue a página. Sem ela, avance tocando nas palavras." },
+    { ok:true, title:"Voz no aparelho durante a gravação",
+      note:"Vosk em português ouve o mesmo áudio da gravação, restrito às palavras do seu roteiro para responder mais rápido. A biblioteca carrega ao preparar (sem travar a abertura) e o modelo de 32 MB é baixado uma vez." },
     { ok:!!SpeechRecognitionCtor, title:"Teste só de voz (Chrome)",
       note:SpeechRecognitionCtor ? "Comparação sem gravar. Exige internet e Chrome fora de aplicativo." : "Sem suporte aqui: o teste só de voz pede o Chrome do Android." },
     { ok:!!(window.MediaRecorder && hasCanvasStream), title:"Gravação nos dois formatos",
       note:(window.MediaRecorder && hasCanvasStream)
         ? "Este navegador grava em " + (mime.indexOf("mp4")>-1 ? "MP4" : "WebM") + "."
         : "Gravação não suportada neste navegador." },
-    { ok:("serviceWorker" in navigator), title:"Aplicativo instalável e offline (v2.6)",
+    { ok:("serviceWorker" in navigator), title:"Aplicativo instalável e offline (v2.7)",
       note:("serviceWorker" in navigator)
         ? (isStandaloneApp() ? "Rodando como aplicativo instalado." : "Dá para instalar pelo botão abaixo ou pelo menu do Chrome; depois da primeira visita abre offline.")
         : "Este navegador não instala aplicativo nem guarda a página offline." },
@@ -1063,10 +1100,12 @@ function initEditScreen(){
   var saveTimer=null;
   els.scriptInput.addEventListener("input", function(){
     refreshScriptMeta();
+    refreshScriptInvite();
     clearTimeout(saveTimer);
     saveTimer=setTimeout(function(){
       els.savedNote.textContent = store.set("roteiro", els.scriptInput.value)
         ? "Salvo neste aparelho" : "Não deu para salvar neste navegador";
+      refreshScriptInvite();
     }, 400);
   });
   els.fontRange.addEventListener("input", function(){
@@ -1343,6 +1382,14 @@ els.preview.addEventListener("pause", function(){
  * O aplicativo abre direto no palco. Roteiro/ajustes são um painel por
  * cima; fechar volta ao palco sem desligar câmera nem voz. O bloco de
  * texto é arrastável (inclusive gravando) e a posição fica salva. */
+function applyDiagVisibility(){
+  state.diagOpen = diagnosticEnabled(store.get("diagnostico"));
+  els.diagRow.hidden = !state.diagOpen;
+  if(els.diagCheck) els.diagCheck.checked = state.diagOpen;
+}
+function refreshScriptInvite(){
+  els.scriptInvite.hidden = state.recording || !needsScriptInvite(store.get("roteiro"));
+}
 function openPanel(section){
   refreshScriptMeta();
   renderCompat();
@@ -1372,6 +1419,9 @@ function closePanel(){
   layoutGuide();
   centerOnCurrent(false);
   ensurePreviewPlaying();
+  refreshScriptInvite();
+  if(!state.stream && !state.voiceTest && countWords(els.scriptInput.value)>0)
+    els.stagePrepare.hidden = false;
 }
 function savePrompterPosition(){
   store.set("posicao-texto", JSON.stringify(state.prompterPos));
@@ -1442,9 +1492,8 @@ els.prompter.addEventListener("pointercancel", function(e){ endPrompterPointer(e
 function prepare(fromPanel){
   showEditError("");
   if(countWords(els.scriptInput.value)===0){
-    openPanel();
-    showEditError("Cole ou escreva o roteiro antes de preparar a câmera.");
-    els.scriptInput.focus();
+    refreshScriptInvite();
+    if(fromPanel) showEditError("Cole ou escreva o roteiro antes de preparar a câmera.");
     return;
   }
   if(!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia)){
@@ -1461,6 +1510,7 @@ function prepare(fromPanel){
     els.stage.classList.remove("voice-test");
     els.cameraPlaceholder.hidden = true;
     els.stagePrepare.hidden = true;
+    els.scriptInvite.hidden = true;
     els.preview.srcObject = state.stream;
     closePanel();
     ensurePreviewPlaying();
@@ -1485,6 +1535,7 @@ function prepare(fromPanel){
       buildScript(els.scriptInput.value);
     els.editScreen.hidden = true;
     els.stagePrepare.hidden = true;
+    els.scriptInvite.hidden = true;
     clearVoiceAlert();
     requestWakeLock();
     ensurePreviewPlaying();
@@ -1589,6 +1640,11 @@ document.addEventListener("visibilitychange", function(){
 function setVoiceStatus(kind, text){
   els.voiceStatus.className = "status-pill" + (kind ? " "+kind : "");
   els.voiceStatusText.textContent = text;
+  if(els.voiceDot){
+    els.voiceDot.className = "voice-dot" + (kind ? " "+kind : "");
+    els.voiceDot.setAttribute("aria-label", text);
+    els.voiceDot.title = text;
+  }
   els.voiceBtn.setAttribute("aria-pressed", state.wantListen ? "true" : "false");
   els.voiceBtnText.textContent = state.wantListen ? "Pausar voz" : "Ouvir voz";
 }
@@ -1610,10 +1666,10 @@ function armVoiceWatchdog(baselineAt, context){
     if(state.lastResultAt > baselineAt) return;
     if(state.engine === "vosk"){
       showVoiceAlert(state.voskSamples === 0
-        ? "A voz no aparelho ainda não recebeu áudio (medidor Mic parado e 0 amostras no diagnóstico). Toque em Pausar voz e depois Ouvir voz; se continuar, feche e reabra a página no Chrome. A gravação continua; avance o texto tocando nas palavras."
+        ? "A voz no aparelho ainda não recebeu áudio. Em Ajustes, toque em Pausar voz e depois Ouvir voz; se continuar, feche e reabra o aplicativo. A gravação continua; avance o texto tocando nas palavras."
         : state.voskPeak < 0.02
-        ? "O áudio está chegando muito baixo ao reconhecedor (veja o medidor Mic). Fale mais perto do celular, sem cobrir o microfone. A gravação continua; avance o texto tocando nas palavras."
-        : "O áudio está chegando (medidor Mic mexendo), mas o modelo ainda não reconheceu nenhuma palavra. Fale pausado, perto do celular; se persistir, me mande um print com o diagnóstico de amostras. A gravação continua; avance o texto tocando nas palavras.");
+        ? "O áudio está chegando muito baixo ao reconhecedor. Fale mais perto do celular, sem cobrir o microfone. A gravação continua; avance o texto tocando nas palavras."
+        : "O áudio está chegando, mas o modelo ainda não reconheceu nenhuma palavra. Fale pausado, perto do celular. A gravação continua; avance o texto tocando nas palavras.");
     } else {
       showVoiceAlert(context === "recording"
         ? "Gravando, mas ainda não reconheci nenhuma palavra. Fale mais perto do celular. A gravação continua; o texto pode ser avançado tocando nas palavras."
@@ -1844,13 +1900,31 @@ async function fetchVoskModelBlob(){
   }
   return blob;
 }
+function loadVoskLibrary(){
+  if(window.Vosk && Vosk.createModel) return Promise.resolve();
+  if(state.voskLibLoading) return state.voskLibLoading;
+  state.voskLibLoading = new Promise(function(resolve, reject){
+    var sc = document.createElement("script");
+    sc.src = "https://cdn.jsdelivr.net/npm/vosk-browser@0.0.5/dist/vosk.js";
+    sc.onload = function(){
+      if(window.Vosk && Vosk.createModel) resolve();
+      else reject(new Error("biblioteca de voz vazia"));
+    };
+    sc.onerror = function(){ state.voskLibLoading = null; reject(new Error("sem internet para a biblioteca de voz")); };
+    document.head.appendChild(sc);
+  });
+  return state.voskLibLoading;
+}
 function ensureVoskModel(fromButton){
   if(state.voskReady && state.voskModel) return Promise.resolve(state.voskModel);
   if(state.voskLoading) return state.voskLoading;
   if(!window.Vosk || !Vosk.createModel){
-    var msg = "A biblioteca de voz no aparelho não carregou. Confira a internet e recarregue a página.";
-    if(fromButton) showEditError(msg);
-    return Promise.reject(new Error(msg));
+    return loadVoskLibrary().then(function(){ return ensureVoskModel(fromButton); })
+      .catch(function(){
+        var msg = "A biblioteca de voz no aparelho não carregou. Confira a internet e tente de novo.";
+        if(fromButton) showEditError(msg);
+        throw new Error(msg);
+      });
   }
   if(els.voskBtn) els.voskBtn.disabled = true;
   state.voskLoading = (async function(){
@@ -2147,6 +2221,8 @@ function startRecording(){
   state.lastDrawAt = 0;
   drawFrame(); // primeiro quadro antes de gravar
   state.recording = true;
+  els.stage.classList.add("recording");
+  els.scriptInvite.hidden = true;
   state.drawRaf = requestAnimationFrame(drawFrame);
   recH.start(1000);
   recV.start(1000);
@@ -2175,6 +2251,7 @@ function stopRecording(discard){
   cancelCountdown();
   if(!state.recording) return;
   state.recording = false;
+  els.stage.classList.remove("recording");
   cancelAnimationFrame(state.drawRaf);
   clearInterval(state.timerInt);
   els.recBadge.classList.remove("live");
@@ -2251,11 +2328,11 @@ els.recordBtn.addEventListener("click", onRecordPressed);
 els.backBtn.addEventListener("click", leaveStage);
 els.settingsBtn.addEventListener("click", function(){ openPanel("leitura"); });
 els.stagePrepareBtn.addEventListener("click", function(){ prepare(false); });
-els.diagBtn.addEventListener("click", function(){
-  state.diagOpen = !state.diagOpen;
-  els.diagExtra.hidden = !state.diagOpen;
-  els.diagBtn.setAttribute("aria-pressed", state.diagOpen ? "true" : "false");
+els.diagCheck.addEventListener("change", function(){
+  store.set("diagnostico", els.diagCheck.checked ? "1" : "0");
+  applyDiagVisibility();
 });
+els.scriptInviteBtn.addEventListener("click", function(){ openPanel(); });
 els.againBtn.addEventListener("click", function(){
   els.results.hidden = true;
   [els.playerH, els.playerV].forEach(function(p){ p.pause(); });
@@ -2367,22 +2444,23 @@ function registerServiceWorker(){
 refreshInstallCard();
 registerServiceWorker();
 
-/* v2.6: abre direto na tela do aplicativo (palco em tela cheia).
- * Com roteiro salvo, prepara câmera/microfone automaticamente e o
- * palco fica pronto para gravar. Sem roteiro salvo (primeira visita),
- * o painel de edição abre sobre o palco já com o exemplo. */
+/* v2.7: abre DIRETO no palco — o palco é o primeiro elemento do
+ * documento e o painel nasce escondido, sem piscar "versão site".
+ * Com roteiro salvo, prepara câmera/microfone automaticamente. Sem
+ * roteiro (primeira visita), o palco mostra o convite discreto para
+ * colar o roteiro ali mesmo; nada de página antes. */
 initEditScreen();
 loadPrompterPosition();
-buildScript(els.scriptInput.value);
+applyDiagVisibility();
+buildScript(needsScriptInvite(store.get("roteiro")) ? "" : els.scriptInput.value);
 applyPrompterPosition();
 layoutGuide();
 setPos(0, false);
 setVoiceStatus("", "Voz parada");
-if(initialAppMode(store.get("roteiro")) === "palco"){
-  prepare(false);
+if(needsScriptInvite(store.get("roteiro"))){
+  els.scriptInvite.hidden = false;
 } else {
-  els.stagePrepare.hidden = false;
-  openPanel();
+  prepare(false);
 }
 </script>
 </body>

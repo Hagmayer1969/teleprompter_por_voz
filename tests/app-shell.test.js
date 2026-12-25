@@ -1,6 +1,6 @@
 "use strict";
-/* Testes da v2.6: tela de aplicativo (abre direto no palco), painel
- * sobreposto e texto móvel (arrastar × toque, posição salva, presets).
+/* Testes da v2.6/v2.7: abre DIRETO no palco (primeiro quadro, sem
+ * piscar site), tela limpa sem medidores, painel sobreposto e texto móvel.
  * Rodar: node tests/app-shell.test.js */
 const fs = require("fs");
 const path = require("path");
@@ -11,10 +11,12 @@ const start = html.indexOf("/* MATCH-LOGIC-START */");
 const end = html.indexOf("/* MATCH-LOGIC-END */");
 assert(start > -1 && end > start, "marcadores da lógica não encontrados");
 const logic = html.slice(start, end);
-const { initialAppMode, clampPrompterPosition, dragPrompterPosition,
+const { initialAppMode, needsScriptInvite, diagnosticEnabled,
+        clampPrompterPosition, dragPrompterPosition,
         isDragGesture, prompterPreset, parsePrompterPosition } =
-  new Function(logic + "; return { initialAppMode, clampPrompterPosition," +
-    " dragPrompterPosition, isDragGesture, prompterPreset, parsePrompterPosition };")();
+  new Function(logic + "; return { initialAppMode, needsScriptInvite, diagnosticEnabled," +
+    " clampPrompterPosition, dragPrompterPosition," +
+    " isDragGesture, prompterPreset, parsePrompterPosition };")();
 
 let passed = 0;
 function check(name, fn) { fn(); passed++; console.log("ok -", name); }
@@ -23,16 +25,24 @@ function check(name, fn) { fn(); passed++; console.log("ok -", name); }
 check("com roteiro salvo abre direto no palco", () => {
   assert.strictEqual(initialAppMode("Meu roteiro de hoje"), "palco");
 });
-check("sem roteiro salvo abre o painel sobre o palco", () => {
-  assert.strictEqual(initialAppMode(null), "painel");
-  assert.strictEqual(initialAppMode(""), "painel");
-  assert.strictEqual(initialAppMode("   \n  "), "painel");
+check("sem roteiro salvo TAMBÉM abre no palco, com convite discreto", () => {
+  assert.strictEqual(initialAppMode(null), "palco");
+  assert.strictEqual(initialAppMode(""), "palco");
+  assert.strictEqual(needsScriptInvite(null), true);
+  assert.strictEqual(needsScriptInvite("   \n  "), true);
+  assert.strictEqual(needsScriptInvite("Meu roteiro"), false);
+  assert.ok(html.includes('id="scriptInvite"'), "convite para colar o roteiro no palco");
+  assert.ok(html.includes('id="scriptInviteBtn"'));
+  const boot = html.slice(html.indexOf("v2.7: abre DIRETO no palco"));
+  assert.ok(!boot.includes("openPanel()"), "boot não abre painel sozinho");
 });
-check("palco visível de cara e painel escondido no HTML", () => {
-  assert.ok(html.includes('<section id="stage" aria-label="Teleprompter e gravação">'));
+check("palco é o primeiro elemento do documento; painel nasce escondido", () => {
+  assert.ok(html.indexOf('id="stage"') < html.indexOf('id="editScreen"'),
+    "palco antes do painel: primeiro quadro já é a tela de gravação");
   assert.ok(html.includes('<main class="edit-wrap" id="editScreen" hidden'));
-  assert.ok(html.includes('initialAppMode(store.get("roteiro")) === "palco"'));
   assert.ok(html.includes("prepare(false);"), "prepara a câmera ao abrir com roteiro salvo");
+  assert.ok(!html.includes('<script src="https://cdn.jsdelivr.net/npm/vosk-browser'),
+    "biblioteca Vosk não bloqueia o primeiro quadro");
 });
 check("painel abre por cima e volta ao palco sem desligar a câmera", () => {
   assert.ok(html.includes('id="closePanelBtn"'));
@@ -86,13 +96,29 @@ check("arrastar salva a posição e toque na palavra reposiciona", () => {
   assert.ok(html.includes("setPos(d.wordIndex, true)"));
   assert.ok(html.includes("touch-action:none"), "arrasto não rola a página");
 });
-check("diagnóstico recolhido por padrão, com botão para mostrar", () => {
-  assert.ok(html.includes('<div class="diag-extra" id="diagExtra" hidden>'));
-  assert.ok(html.includes('id="diagBtn"'));
+check("medidores fora da tela: diagnóstico desligado por padrão", () => {
+  assert.strictEqual(diagnosticEnabled(null), false);
+  assert.strictEqual(diagnosticEnabled("0"), false);
+  assert.strictEqual(diagnosticEnabled("1"), true);
+  assert.ok(html.includes('<div class="diag" id="diagRow" hidden>'),
+    "linha de medidores nasce escondida");
+  assert.ok(!html.includes('id="diagBtn"'), "sem botão Diagnóstico no palco");
+  assert.ok(html.includes('id="diagCheck"'), "interruptor fica em Ajustes");
+  assert.ok(html.includes("Mostrar diagnóstico"));
+  assert.ok(html.includes('store.set("diagnostico"'), "escolha lembrada no aparelho");
 });
-check("marcador v2.6 visível", () => {
-  assert.ok(html.includes("v2.6 — tela de aplicativo"));
-  assert.ok(html.includes("v2.6 · texto móvel"));
+check("palco limpo: só roteiro, gravar, tempo e botões discretos", () => {
+  const stage = html.slice(html.indexOf('id="stage"'), html.indexOf('id="editScreen"'));
+  for (const id of ["backBtn", "recordBtn", "settingsBtn", "timer", "voiceDot"])
+    assert.ok(stage.includes('id="' + id + '"'), id + " no palco");
+  for (const id of ["voiceBtn", "prevWordBtn", "nextWordBtn", "restartBtn",
+                    "guideBtn", "stageOpacityRange", "diagCheck"])
+    assert.ok(!stage.includes('id="' + id + '"'), id + " fora do palco (vai para Ajustes)");
+  assert.ok(!stage.includes("version-tag\">v"), "sem marcador de versão poluindo o palco");
+  assert.ok(!stage.includes("arraste para mover o texto</div>"), "alça sem texto");
+});
+check("marcador v2.7 discreto no painel", () => {
+  assert.ok(html.includes("v2.7 — abre direto no palco, tela limpa"));
 });
 
 console.log("\n" + passed + " testes verdes");
