@@ -117,8 +117,18 @@ check("palco limpo: só roteiro, gravar, tempo e botões discretos", () => {
   assert.ok(!stage.includes("version-tag\">v"), "sem marcador de versão poluindo o palco");
   assert.ok(!stage.includes("arraste para mover o texto</div>"), "alça sem texto");
 });
-check("marcador v2.7 discreto no painel", () => {
-  assert.ok(html.includes("v2.7 — abre direto no palco, tela limpa"));
+check("marcador v2.8 discreto no painel", () => {
+  assert.ok(html.includes("v2.8 — botão de gravar acessível e texto sem delay"));
+});
+check("v2.8: controles longe do rodapé, com safe-area e botão grande", () => {
+  assert.ok(html.includes("--controls-bottom:calc(34px + env(safe-area-inset-bottom,0px))"),
+    "margem confortável acima da barra de navegação");
+  assert.ok(html.includes("padding:10px 14px var(--controls-bottom)"),
+    "controles usam a margem com safe-area");
+  assert.ok(html.includes("@media (orientation:landscape)"), "paisagem conferida");
+  assert.ok(html.includes("width:84px;height:84px"), "botão de gravar grande p/ o polegar");
+  assert.ok(!html.includes("padding:8px 10px calc(10px + var(--bottom-pad))"),
+    "controles não ficam mais colados no rodapé");
 });
 
 console.log("\n" + passed + " testes verdes");

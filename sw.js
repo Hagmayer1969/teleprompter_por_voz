@@ -1,4 +1,4 @@
-/* Teleprompter por Voz — service worker (v2.7, PWA instalável)
+/* Teleprompter por Voz — service worker (v2.8, PWA instalável)
  *
  * Estratégia para nunca prender o usuário numa versão velha:
  * - HTML (navegação): network-first. Online, sempre a versão nova;
@@ -12,7 +12,7 @@
  */
 "use strict";
 
-var SHELL_CACHE = "teleprompter-shell-v2.7.0";
+var SHELL_CACHE = "teleprompter-shell-v2.8.0";
 var RUNTIME_CACHE = "teleprompter-runtime-v1";
 var VOSK_CDN = "https://cdn.jsdelivr.net/npm/vosk-browser@0.0.5/dist/vosk.js";
 

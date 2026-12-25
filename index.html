@@ -23,6 +23,10 @@
     --amber:#f5b83d; --amber-ink:#241a02; --red:#e5484d; --teal:#2dd4bf;
     --radius:16px; --font-size:40px; --prompter-opacity:.45;
     --bottom-pad:max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px));
+    /* v2.8: controles longe da borda inferior e da barra de navegação
+       do Android — margem confortável acima da safe-area, para o
+       polegar acertar o Gravar sem olhar e sem escorregar no rodapé. */
+    --controls-bottom:calc(34px + env(safe-area-inset-bottom,0px));
   }
   *{box-sizing:border-box}
   html,body{margin:0;padding:0}
@@ -143,12 +147,12 @@
     border-left:2px dashed rgba(245,184,61,.75);border-right:2px dashed rgba(245,184,61,.75);
   }
   #guide .guide-tag{
-    position:absolute;left:50%;bottom:176px;transform:translateX(-50%);white-space:nowrap;
+    position:absolute;left:50%;bottom:calc(196px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);white-space:nowrap;
     background:rgba(11,14,19,.8);color:var(--amber);font-size:12.5px;font-weight:700;
     padding:5px 10px;border-radius:999px;letter-spacing:.03em;
   }
   .side-tag{
-    position:absolute;bottom:176px;z-index:3;pointer-events:none;color:#dbe4f2;
+    position:absolute;bottom:calc(196px + env(safe-area-inset-bottom,0px));z-index:3;pointer-events:none;color:#dbe4f2;
     background:rgba(11,14,19,.65);font-size:12px;font-weight:600;padding:5px 9px;border-radius:999px;
     white-space:nowrap;
   }
@@ -160,7 +164,7 @@
     text-shadow:0 6px 40px rgba(0,0,0,.7);font-variant-numeric:tabular-nums;
   }
   .rec-badge{
-    position:absolute;left:12px;bottom:176px;z-index:5;display:flex;align-items:center;gap:8px;
+    position:absolute;left:12px;bottom:calc(196px + env(safe-area-inset-bottom,0px));z-index:5;display:flex;align-items:center;gap:8px;
     background:rgba(11,14,19,.85);border-radius:999px;padding:7px 14px 7px 11px;
     font-weight:800;font-size:15px;font-variant-numeric:tabular-nums;
   }
@@ -284,13 +288,17 @@
   #cameraDiag.bad{color:#ffb3b8;font-weight:700}
 
   .controls{
-    display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:8px;
-    padding:8px 10px calc(10px + var(--bottom-pad));
+    display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:14px;
+    padding:10px 14px var(--controls-bottom);
+  }
+  @media (orientation:landscape){
+    :root{--controls-bottom:calc(18px + env(safe-area-inset-bottom,0px))}
+    .controls{gap:18px}
   }
   .ctl{
-    display:inline-flex;align-items:center;gap:7px;border-radius:12px;min-height:46px;
+    display:inline-flex;align-items:center;gap:7px;border-radius:14px;min-height:54px;
     border:1px solid rgba(42,53,71,.9);background:rgba(19,25,34,.85);color:var(--text);
-    font-weight:700;font-size:13.5px;padding:7px 11px;
+    font-weight:700;font-size:14.5px;padding:9px 16px;
   }
   .ctl:hover{border-color:#3d4c66}
   .ctl[aria-pressed="true"]{border-color:var(--amber);color:var(--amber)}
@@ -302,12 +310,19 @@
     font-weight:700;font-size:14.5px;padding:4px 13px;
   }
   .opacity-ctl input[type="range"]{width:96px;flex:none;height:38px}
+  /* v2.8: alvo grande para o polegar, sem precisar olhar. */
   #recordBtn{
-    width:66px;height:66px;border-radius:50%;border:4px solid #fff;background:transparent;
+    width:84px;height:84px;border-radius:50%;border:5px solid #fff;background:transparent;
     display:grid;place-items:center;padding:0;flex:none;
+    box-shadow:0 6px 24px rgba(0,0,0,.55);
   }
-  #recordBtn .core{width:48px;height:48px;border-radius:50%;background:var(--red);transition:border-radius .2s,width .2s,height .2s}
-  #recordBtn.recording .core{width:27px;height:27px;border-radius:7px}
+  #recordBtn .core{width:62px;height:62px;border-radius:50%;background:var(--red);transition:border-radius .2s,width .2s,height .2s}
+  #recordBtn.recording .core{width:34px;height:34px;border-radius:9px}
+  @media (orientation:landscape){
+    #recordBtn{width:74px;height:74px}
+    #recordBtn .core{width:54px;height:54px}
+    #recordBtn.recording .core{width:30px;height:30px}
+  }
   #recordBtn:disabled{opacity:.4}
   .record-label{font-size:12.5px;font-weight:700;color:#dbe4f2;text-align:center;margin-top:2px;
     text-shadow:0 1px 3px rgba(0,0,0,.9)}
@@ -335,7 +350,7 @@
   .install-card h2{font-size:17px;margin:0 0 6px;color:#ffe9bd}
   .install-card p{color:var(--muted);font-size:15px;line-height:1.55;margin:0}
   .install-card .btn{width:100%;margin-top:12px}
-  .update-banner{position:fixed;left:12px;right:12px;bottom:calc(12px + var(--bottom-pad));z-index:60;
+  .update-banner{position:fixed;left:12px;right:12px;bottom:calc(168px + env(safe-area-inset-bottom,0px));z-index:60;
     background:var(--panel-2);border:1px solid var(--amber);border-radius:var(--radius);
     padding:14px 16px;display:flex;gap:12px;align-items:center;box-shadow:0 10px 30px rgba(0,0,0,.55)}
   .update-banner p{margin:0;flex:1;font-size:15px;line-height:1.45}
@@ -428,7 +443,7 @@
   <p class="sub">Cole o roteiro, prepare a câmera e grave uma vez só: saem dois arquivos,
     o <strong>horizontal</strong> para o YouTube e o <strong>vertical</strong> para Reels e Shorts.
     Sem ajustar velocidade — pausou, o texto espera; acelerou, ele acompanha.</p>
-  <p class="sub" style="margin-top:-8px"><strong>v2.7 — abre direto no palco, tela limpa</strong>: o primeiro quadro já é a tela de gravação, sem passar por página; todo o processo (colar roteiro, ajustes, baixar a voz, instalar) fica em painéis sobre o palco. Medidores só aparecem com "Mostrar diagnóstico" ligado em Ajustes. Texto móvel com posição salva, voz no aparelho com gramática do roteiro e gravação nos dois formatos.</p>
+  <p class="sub" style="margin-top:-8px"><strong>v2.8 — botão de gravar acessível e texto sem delay</strong>: os controles subiram para longe da borda inferior e da barra de navegação, com o botão de gravar maior para acertar com o polegar sem olhar. O destaque agora anda no seu ritmo entre um reconhecimento e outro (avanço preditivo): falando contínuo ele acompanha junto, pausou ele para junto. Abre direto no palco, tela limpa sem medidores (diagnóstico só pelo interruptor em Ajustes), texto móvel com posição salva, voz no aparelho com gramática do roteiro e gravação nos dois formatos.</p>
 
   <div class="voice-banner" id="voiceBanner" hidden role="alert">
     <strong id="voiceBannerTitle">A voz não funciona aqui dentro</strong>
@@ -766,7 +781,10 @@ function recognizerSampleRate(ctxRate){
 }
 
 /* Gramática restrita ao roteiro (v2.2): janela deslizante de vocabulário
- * — 10 palavras atrás e 90 à frente da posição — em vez do vocabulário
+ * — 8 palavras atrás e 60 à frente da posição (v2.8: janela mais
+ * enxuta, menos candidatas para o decoder e parcial mais rápido; 60
+ * palavras ainda são ~25 s de fala, folga de sobra em fala rápida) —
+ * em vez do vocabulário
  * aberto do modelo. Decoder com poucas palavras candidatas devolve
  * parcial mais rápido e erra menos (no teste real os parciais vinham
  * dominados por palavras comuns soltas, com delay grande).
@@ -782,7 +800,7 @@ function grammarWordForms(raw, norm){
   return forms;
 }
 function buildGrammar(scriptWords, scriptNorm, pos){
-  var BEHIND = 10, AHEAD = 90;
+  var BEHIND = 8, AHEAD = 60;
   var start = Math.max(0, (pos||0) - BEHIND);
   var end = Math.min(scriptNorm.length, (pos||0) + AHEAD);
   var seen = {}, vocab = [];
@@ -920,6 +938,70 @@ function parsePrompterPosition(json){
   }catch(e){}
   return null;
 }
+/* v2.8 — avanço preditivo do destaque.
+ * O reconhecimento confirma a palavra DEPOIS de pronunciada; entre um
+ * parcial e outro o destaque ficava parado e parecia atrasado, mesmo
+ * com o casamento confiante da v2.4. Agora, enquanto ele fala, o
+ * destaque anda no ritmo recente dele (palavras/segundo das últimas
+ * confirmações) e o parcial corrige a posição quando chega:
+ *  - nunca anda para trás: se a previsão passou, o destaque espera a
+ *    confirmação alcançar, sem recuar;
+ *  - teto de 3 palavras à frente da última confirmação: se o
+ *    reconhecedor se perder, a previsão não foge pelo roteiro;
+ *  - pausa/silêncio (nível do microfone baixo) para a previsão junto,
+ *    com uma folga curta para não parar entre sílabas;
+ *  - hesitação pode passar 1 palavra: o toque reposiciona e a
+ *    confirmação seguinte segura a posição. */
+var PREDICT_MAX_LEAD = 3;
+var PREDICT_VOICE_RMS = 0.012;
+var PREDICT_HANGOVER_MS = 350;
+function createPredictor(){
+  return { rate:0, lastConfirmAt:0, lastConfirmPos:-1, lastVoiceAt:0 };
+}
+function predictorReset(pred, pos, now){
+  pred.rate = 0;
+  pred.lastConfirmAt = now || 0;
+  pred.lastConfirmPos = (typeof pos === "number") ? pos : -1;
+  pred.lastVoiceAt = 0;
+  return pred;
+}
+function predictorNoteVoice(pred, rms, now){
+  if(rms >= PREDICT_VOICE_RMS) pred.lastVoiceAt = now;
+  return pred;
+}
+function predictorSpeaking(pred, now){
+  return !!pred.lastVoiceAt && (now - pred.lastVoiceAt) <= PREDICT_HANGOVER_MS;
+}
+function predictorNoteConfirmation(pred, pos, now){
+  if(pred.lastConfirmPos >= 0 && pred.lastConfirmAt){
+    var dt = now - pred.lastConfirmAt;
+    var dp = pos - pred.lastConfirmPos;
+    if(dp > 0 && dt >= 120 && dt <= 4000){
+      var instant = dp / (dt/1000);
+      instant = Math.max(0.8, Math.min(4.5, instant));
+      pred.rate = pred.rate ? pred.rate*0.45 + instant*0.55 : instant;
+    } else if(dt > 4000){
+      pred.rate = 0; /* pausa longa: ritmo antigo não vale mais */
+    }
+  }
+  pred.lastConfirmAt = now;
+  pred.lastConfirmPos = pos;
+  return pred;
+}
+/* Posição que o destaque deve mostrar agora. confirmedPos = palavra
+ * seguinte à última confirmada; displayPos = destaque atual. */
+function predictedDisplayPos(pred, confirmedPos, displayPos, now, total){
+  var cap = Math.min(total, confirmedPos + PREDICT_MAX_LEAD);
+  var target = displayPos;
+  if(pred.rate > 0 && pred.lastConfirmAt && predictorSpeaking(pred, now)){
+    var elapsed = (now - pred.lastConfirmAt) / 1000;
+    if(elapsed > 0 && elapsed <= 2.5){
+      target = Math.floor(confirmedPos + pred.rate * elapsed);
+    }
+  }
+  target = Math.min(target, cap);
+  return Math.max(displayPos, Math.min(total, target)); /* nunca volta */
+}
 /* MATCH-LOGIC-END */
 </script>
 <script>
@@ -990,7 +1072,11 @@ var state = {
   camDiagInt:null, camLastTime:-1, camLastFrameAt:0, camBadSince:0,
   camFrames:0, camFps:0, camFpsMarkAt:0, camFpsMarkFrames:0, lastDrawAt:0,
   builtScript:"", prompterPos:{cx:0.5, top:0.012}, prompterWidthPct:92,
-  drag:null, diagOpen:false, voskLibLoading:null
+  drag:null, diagOpen:false, voskLibLoading:null,
+  /* v2.8: pos = destaque exibido (pode ir à frente por previsão);
+   * confirmedPos = palavra seguinte à última confirmada pelo
+   * reconhecimento. A previsão anda entre parciais no ritmo dele. */
+  confirmedPos:0, predictor:createPredictor(), predictTimer:null
 };
 
 var SpeechRecognitionCtor = window.SpeechRecognition || window.webkitSpeechRecognition || null;
@@ -1054,7 +1140,7 @@ function renderCompat(){
       note:(window.MediaRecorder && hasCanvasStream)
         ? "Este navegador grava em " + (mime.indexOf("mp4")>-1 ? "MP4" : "WebM") + "."
         : "Gravação não suportada neste navegador." },
-    { ok:("serviceWorker" in navigator), title:"Aplicativo instalável e offline (v2.7)",
+    { ok:("serviceWorker" in navigator), title:"Aplicativo instalável e offline (v2.8)",
       note:("serviceWorker" in navigator)
         ? (isStandaloneApp() ? "Rodando como aplicativo instalado." : "Dá para instalar pelo botão abaixo ou pelo menu do Chrome; depois da primeira visita abre offline.")
         : "Este navegador não instala aplicativo nem guarda a página offline." },
@@ -1179,6 +1265,8 @@ function buildScript(text){
     els.track.appendChild(p);
   });
   state.pos = 0;
+  state.confirmedPos = 0;
+  predictorReset(state.predictor, 0, Date.now());
   state.builtScript = text;
 }
 function wordCenterY(el){
@@ -1214,12 +1302,43 @@ function paintWords(){
     setVoiceStatus("listening", "Fim do roteiro — pode parar a gravação");
   }
 }
-function setPos(newPos, animate){
+/* Destaque exibido (pode estar à frente por previsão, v2.8). */
+function setDisplayPos(newPos, animate){
   state.pos = Math.max(0, Math.min(state.wordEls.length, newPos));
   paintWords();
   if(typeof updatePosDiag==="function") updatePosDiag();
   centerOnCurrent(animate !== false);
   maybeRefreshVoskGrammar();
+}
+/* Reposicionamento manual (toque, botões, roteiro novo): confirmação e
+ * destaque voltam a coincidir e o ritmo é reaprendido do zero. */
+function setPos(newPos, animate){
+  var p = Math.max(0, Math.min(state.wordEls.length, newPos));
+  state.confirmedPos = p;
+  predictorReset(state.predictor, p, Date.now());
+  setDisplayPos(p, animate);
+}
+/* v2.8: entre um parcial e outro, o destaque anda no ritmo recente
+ * enquanto há voz no microfone; em pausa, para junto. O parcial
+ * corrige sem nunca fazer o destaque voltar. */
+function predictTick(){
+  if(!state.wantListen || els.stage.hidden) return;
+  var now = Date.now();
+  /* No teste só de voz (Chrome) não há nível de microfone aqui: usa a
+   * atividade recente de transcrição como sinal de fala. */
+  if(state.engine === "chrome" && now - state.lastResultAt < 900)
+    predictorNoteVoice(state.predictor, 1, now);
+  var target = predictedDisplayPos(state.predictor, state.confirmedPos,
+    state.pos, now, state.wordEls.length);
+  if(target !== state.pos) setDisplayPos(target, true);
+}
+function startPredictor(){
+  if(state.predictTimer) return;
+  state.predictTimer = setInterval(predictTick, 120);
+}
+function stopPredictor(){
+  clearInterval(state.predictTimer);
+  state.predictTimer = null;
 }
 
 /* ================= Guia da área segura ================= */
@@ -1687,6 +1806,7 @@ function startListening(){
   }
   state.wantListen = true;
   state.lastError = null;
+  startPredictor();
   launchRecognition();
   setVoiceStatus("listening", "Voz do Chrome (teste): " + (state.heardAny ? "ouvindo e reconhecendo" : "ouvindo… fale no seu ritmo"));
   if(!state.heardAny) armVoiceWatchdog(Date.now(), "start");
@@ -1710,8 +1830,16 @@ function handleTranscript(transcript, isFinal){
   var recognized = transcript.split(/\s+/).map(normalizeWord).filter(Boolean);
   var heard = recognized.filter(function(w){ return w!=="unk"; });
   if(heard.length) state.lastHeardWord = heard[heard.length-1];
-  var newPos = advancePosition(state.scriptNorm, state.pos, recognized);
-  if(newPos !== state.pos) setPos(newPos, true);
+  /* v2.8: o casamento parte da posição CONFIRMADA, não do destaque
+   * previsto — a previsão pode estar à frente e o parcial corrige
+   * sem fazer o destaque voltar. */
+  var newPos = advancePosition(state.scriptNorm, state.confirmedPos, recognized);
+  if(newPos > state.confirmedPos){
+    state.confirmedPos = newPos;
+    predictorNoteConfirmation(state.predictor, newPos, now);
+    if(newPos > state.pos) setDisplayPos(newPos, true);
+    else maybeRefreshVoskGrammar();
+  }
   updatePosDiag();
 }
 /* Diagnóstico destaque x ouvido (v2.4): se o reconhecedor já ouviu
@@ -1722,13 +1850,22 @@ function updatePosDiag(){
   var heard = state.lastHeardWord;
   var current = state.pos < state.scriptNorm.length ? state.scriptNorm[state.pos] : null;
   var prev = state.pos > 0 ? state.scriptNorm[state.pos-1] : null;
-  if(!heard || heard===current || heard===prev){ els.posDiag.textContent=""; return; }
+  /* v2.8 (só no diagnóstico escondido): ritmo aprendido e quanto o
+   * destaque está à frente da confirmação por previsão. */
+  var lead = state.pos - state.confirmedPos;
+  var ritmo = state.predictor.rate
+    ? " · ritmo " + state.predictor.rate.toFixed(1).replace(".",",") + " pal/s" : "";
+  var previsto = lead > 0 ? " · previsto +" + lead : "";
+  if(!heard || heard===current || heard===prev){
+    els.posDiag.textContent = (ritmo || previsto) ? (ritmo + previsto).replace(/^ · /,"") : "";
+    return;
+  }
   var ahead = -1;
   for(var i=state.pos;i<Math.min(state.scriptNorm.length,state.pos+24);i++){
     if(wordsMatch(heard, state.scriptNorm[i])){ ahead=i-state.pos; break; }
   }
   els.posDiag.textContent = "destaque: " + (state.scriptWords[state.pos]||"fim") +
-    " · ouvido: " + heard + (ahead>0 ? " (+"+ahead+")" : "");
+    " · ouvido: " + heard + (ahead>0 ? " (+"+ahead+")" : "") + ritmo + previsto;
 }
 function launchRecognition(){
   if(!state.wantListen || state.listening || els.stage.hidden) return;
@@ -1758,16 +1895,20 @@ function launchRecognition(){
       var result = event.results[i];
       var primary = result[0] ? result[0].transcript.trim() : "";
       if(!primary) continue;
-      var before = state.pos;
+      var before = state.confirmedPos;
       handleTranscript(primary, result.isFinal);
       /* Se a primeira hipótese não casou, tenta as alternativas. */
-      if(state.pos === before){
-        for(var a=1; a<result.length && state.pos===before; a++){
+      if(state.confirmedPos === before){
+        for(var a=1; a<result.length && state.confirmedPos===before; a++){
           var alt = result[a] ? result[a].transcript.trim() : "";
           if(alt && alt !== primary){
             var recognized = alt.split(/\s+/).map(normalizeWord).filter(Boolean);
-            var newPos = advancePosition(state.scriptNorm, state.pos, recognized);
-            if(newPos !== state.pos) setPos(newPos, true);
+            var newPos = advancePosition(state.scriptNorm, state.confirmedPos, recognized);
+            if(newPos > state.confirmedPos){
+              state.confirmedPos = newPos;
+              predictorNoteConfirmation(state.predictor, newPos, Date.now());
+              if(newPos > state.pos) setDisplayPos(newPos, true);
+            }
           }
         }
       }
@@ -1828,6 +1969,7 @@ function launchRecognition(){
 function stopListening(){
   if(state.engine === "chrome") state.engine = null;
   state.wantListen = false;
+  stopPredictor();
   clearTimeout(state.restartTimer);
   clearTimeout(state.watchdogTimer);
   if(state.recognition){
@@ -2051,13 +2193,16 @@ async function startVoskListening(){
     state.voskGain = 1; state.voskPeakEma = 0; state.voskLagMs = 0; state.voskLastChunkAt = 0;
     updateAudioDiag(0);
     var source = state.voskCtx.createMediaStreamSource(state.stream);
-    var node = state.voskCtx.createScriptProcessor(2048, 1, 1);
+    /* v2.8: buffer 1024 (~21 ms a 48 kHz) — parciais mais
+     * frequentes que os 2048 anteriores, sem custo relevante. */
+    var node = state.voskCtx.createScriptProcessor(1024, 1, 1);
     var mute = state.voskCtx.createGain();
     mute.gain.value = 0;
     node.onaudioprocess = function(event){
       if(state.engine!=="vosk" || !state.wantListen) return;
       var data = event.inputBuffer.getChannelData(0);
       var level = audioLevel(data);
+      predictorNoteVoice(state.predictor, level.rms, Date.now());
       state.voskSamples += data.length;
       state.voskChunks++;
       if(level.peak > state.voskPeak) state.voskPeak = level.peak;
@@ -2088,6 +2233,7 @@ async function startVoskListening(){
     mute.connect(state.voskCtx.destination);
     state.voskSource = source;
     state.voskNode = node;
+    startPredictor();
     setVoiceStatus("listening", "Voz no aparelho (Vosk): " +
       (state.heardAny ? "ouvindo e reconhecendo" : "ouvindo… fale no seu ritmo"));
     if(!state.heardAny) armVoiceWatchdog(Date.now(), state.recording ? "recording" : "start");
@@ -2109,6 +2255,7 @@ function stopVoskAudio(keepWant){
   if(!keepWant && state.engine === "vosk"){
     state.engine = null;
     state.wantListen = false;
+    stopPredictor();
     setVoiceStatus("", "Voz pausada — toque em Ouvir voz para retomar");
   }
 }

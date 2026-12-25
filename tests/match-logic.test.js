@@ -13,8 +13,10 @@ assert(start > -1 && end > start, "marcadores da lógica não encontrados");
 const logic = html.slice(start, end);
 const { normalizeWord, advancePosition, isDuplicateFinal, audioLevel, recognizerSampleRate,
         buildGrammar, grammarNeedsRefresh, adaptiveGain, applyGain,
-        shouldDrawFrame, frameLuminance, previewHealth } =
-  new Function(logic + "; return { normalizeWord, advancePosition, isDuplicateFinal, audioLevel, recognizerSampleRate, buildGrammar, grammarNeedsRefresh, adaptiveGain, applyGain, shouldDrawFrame, frameLuminance, previewHealth };")();
+        shouldDrawFrame, frameLuminance, previewHealth,
+        createPredictor, predictorReset, predictorNoteVoice,
+        predictorNoteConfirmation, predictedDisplayPos } =
+  new Function(logic + "; return { normalizeWord, advancePosition, isDuplicateFinal, audioLevel, recognizerSampleRate, buildGrammar, grammarNeedsRefresh, adaptiveGain, applyGain, shouldDrawFrame, frameLuminance, previewHealth, createPredictor, predictorReset, predictorNoteVoice, predictorNoteConfirmation, predictedDisplayPos };")();
 
 const script = ("Este é um roteiro de teste fale no seu ritmo sem pressa " +
   "e perceba que o texto acompanha a sua voz se você pausar ele espera")
@@ -143,18 +145,18 @@ check("gramática tem vocabulário da janela + [unk], com e sem acento", () => {
   assert.strictEqual(g.windowStart, 0);
 });
 
-check("janela deslizante cobre 10 atrás e 90 à frente, sem repetir", () => {
+check("janela deslizante cobre 8 atrás e 60 à frente, sem repetir", () => {
   const raw = Array.from({length: 300}, (_, i) => "palavra" + i);
   // números não entram na gramática; usa palavras de letras
   const letters = raw.map((_, i) => "termo" + String.fromCharCode(97 + (i % 26)) + String.fromCharCode(97 + (Math.floor(i/26) % 26)));
   const norm = letters.map(normalizeWord);
   const g = buildGrammar(letters, norm, 100);
-  assert.strictEqual(g.windowStart, 90);
-  assert.strictEqual(g.windowEnd, 190);
+  assert.strictEqual(g.windowStart, 92);
+  assert.strictEqual(g.windowEnd, 160);
   const vocab = JSON.parse(g.grammar);
   assert.strictEqual(new Set(vocab).size, vocab.length);
   assert.strictEqual(grammarNeedsRefresh(g, 100), false);
-  assert.strictEqual(grammarNeedsRefresh(g, 145), true);  // avançou 55 da janela
+  assert.strictEqual(grammarNeedsRefresh(g, 145), true);  // perto do fim da janela
   assert.strictEqual(grammarNeedsRefresh(g, 50), true);   // toque para trás, fora da janela
   assert.strictEqual(grammarNeedsRefresh(null, 0), true);
 });
@@ -265,6 +267,68 @@ check("avanço confiante continua monotônico no roteiro inteiro", () => {
     pos = Math.max(pos, next);
   }
   assert.strictEqual(pos, sample.length);
+});
+
+// v2.8: avanço preditivo — destaque anda no ritmo entre parciais
+check("predição: fala contínua avança entre confirmações", () => {
+  const pred = createPredictor();
+  predictorReset(pred, 0, 0);
+  // confirmações a cada 500 ms, 1 palavra por vez = ritmo de 2 pal/s
+  predictorNoteConfirmation(pred, 1, 500);
+  predictorNoteConfirmation(pred, 2, 1000);
+  predictorNoteConfirmation(pred, 3, 1500);
+  assert(pred.rate > 1.8 && pred.rate < 2.2, "ritmo aprendido: " + pred.rate);
+  // falando (voz no microfone), 500 ms depois da última confirmação
+  // o destaque já andou 1 palavra sem esperar o próximo parcial
+  predictorNoteVoice(pred, 0.05, 1950);
+  assert.strictEqual(predictedDisplayPos(pred, 3, 3, 2000, 92), 4);
+  predictorNoteVoice(pred, 0.05, 2450);
+  assert.strictEqual(predictedDisplayPos(pred, 3, 4, 2500, 92), 5);
+});
+check("predição: pausa/silêncio para o destaque junto", () => {
+  const pred = createPredictor();
+  predictorReset(pred, 0, 0);
+  predictorNoteConfirmation(pred, 2, 1000);
+  predictorNoteConfirmation(pred, 4, 2000); // 2 pal/s
+  // sem voz no microfone: não prevê nada
+  assert.strictEqual(predictedDisplayPos(pred, 4, 4, 3000, 92), 4);
+  // voz parou há mais que a folga: para onde estava, sem voltar
+  predictorNoteVoice(pred, 0.05, 2100);
+  assert.strictEqual(predictedDisplayPos(pred, 4, 5, 2600, 92), 5);
+});
+check("predição: teto de 3 palavras e parcial corrige sem voltar", () => {
+  const pred = createPredictor();
+  predictorReset(pred, 0, 0);
+  predictorNoteConfirmation(pred, 3, 1000);
+  predictorNoteConfirmation(pred, 6, 2000); // 3 pal/s
+  predictorNoteVoice(pred, 0.06, 3400);
+  // 1,5 s falando sem confirmação nova: no máximo confirmado + 3
+  assert.strictEqual(predictedDisplayPos(pred, 6, 6, 3500, 92), 9);
+  // parcial chega confirmando só até 7 (previsão passou): destaque
+  // NÃO volta para 7; espera a confirmação alcançar
+  predictorNoteConfirmation(pred, 7, 3600);
+  predictorNoteVoice(pred, 0.06, 3650);
+  assert.strictEqual(predictedDisplayPos(pred, 7, 9, 3700, 92), 9);
+});
+check("predição: sem ritmo aprendido não inventa avanço", () => {
+  const pred = createPredictor();
+  predictorReset(pred, 5, 1000);
+  predictorNoteVoice(pred, 0.06, 2900);
+  assert.strictEqual(predictedDisplayPos(pred, 5, 5, 3000, 92), 5);
+  // pausa longa apaga o ritmo antigo
+  predictorNoteConfirmation(pred, 7, 2000);
+  predictorNoteConfirmation(pred, 9, 3000);
+  assert(pred.rate > 0);
+  predictorNoteConfirmation(pred, 10, 9000);
+  assert.strictEqual(pred.rate, 0);
+});
+check("predição: nunca passa do fim do roteiro", () => {
+  const pred = createPredictor();
+  predictorReset(pred, 88, 0);
+  predictorNoteConfirmation(pred, 90, 1000);
+  predictorNoteConfirmation(pred, 92, 2000);
+  predictorNoteVoice(pred, 0.06, 2900);
+  assert.strictEqual(predictedDisplayPos(pred, 92, 92, 3000, 92), 92);
 });
 
 console.log(`\n${passed} testes passaram`);
