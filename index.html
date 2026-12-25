@@ -206,7 +206,8 @@
     .rec-badge{bottom:calc(112px + env(safe-area-inset-bottom,0px));left:calc(12px + env(safe-area-inset-left,0px))}
     #guide .guide-tag,.side-tag{bottom:calc(112px + env(safe-area-inset-bottom,0px))}
     .controls{flex-wrap:nowrap;padding-left:calc(14px + env(safe-area-inset-left,0px));padding-right:calc(14px + env(safe-area-inset-right,0px))}
-    .ctl{min-height:48px;padding:7px 13px;white-space:nowrap}
+    .ctl{min-height:48px;padding:7px 10px;white-space:nowrap;font-size:13.5px}
+    .controls{gap:10px}
   }
   .prompter.dragging{cursor:grabbing;border-color:var(--amber)}
   .drag-handle{
@@ -253,7 +254,7 @@
     max-width:920px;margin:0 auto;
   }
   .prompter p{margin:0 0 .9em}
-  .prompter .w{border-radius:7px;padding:.02em .1em;cursor:pointer;color:#fff;
+  .prompter .w{border-radius:7px;padding:.14em .16em;margin:-.14em -.06em;cursor:pointer;color:#fff;
     text-shadow:0 1px 3px rgba(0,0,0,.95),0 0 14px rgba(0,0,0,.55)}
   .prompter .w.done{color:rgba(219,228,242,.42)}
   .prompter .w.current{background:var(--amber);color:var(--amber-ink);font-weight:700;text-shadow:none}
@@ -434,9 +435,12 @@
     <button class="ctl" id="backBtn" type="button">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5"/><path d="m12 19-7-7 7-7"/></svg>
       Roteiro</button>
+    <button class="ctl" id="restartStageBtn" type="button" aria-label="Voltar ao início do roteiro" title="Voltar ao início do roteiro (não para a gravação)">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg>
+      ↺ Voltar ao início</button>
     <button class="ctl" id="scrollPauseBtn" type="button" aria-pressed="false" aria-label="Pausar a rolagem do texto" title="Pausar a rolagem do texto">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><line x1="9" x2="9" y1="5" y2="19"/><line x1="15" x2="15" y1="5" y2="19"/></svg>
-      <span id="scrollPauseText">Pausar texto</span></button>
+      <span id="scrollPauseText">Rolar texto</span></button>
     <div class="record-stack">
       <button id="recordBtn" type="button" aria-label="Gravar"><span class="core"></span></button>
       <span class="record-label"><span class="voice-dot" id="voiceDot" role="status" aria-label="Voz parada"></span> <span id="recordLabel">Gravar</span></span>
@@ -459,7 +463,7 @@
   <p class="sub">Cole o roteiro, prepare a câmera e grave uma vez só: saem dois arquivos,
     o <strong>horizontal</strong> para o YouTube e o <strong>vertical</strong> para Reels e Shorts.
     O texto rola contínuo e a sua voz comanda o ritmo — pausou, ele desacelera e para junto; retomando, volta a rolar.</p>
-  <p class="sub" style="margin-top:-8px"><strong>v3.1 — paisagem sem zoom, rosto inteiro no quadro</strong>: no teste em horizontal o rosto ocupava a tela cortado — o stream em retrato era recortado para preencher a paisagem. Agora a câmera é pedida já na orientação do aparelho (deitado, 1280×720), o preview em paisagem mostra o quadro inteiro sem recorte e a gravação horizontal acompanha esse enquadramento, sem surpresa. Texto, gravar/parar, tempo e Pausar texto ficam visíveis e alcançáveis deitado. Mantém a v3.0: o texto rola e a voz comanda o ritmo, desenho invertido a pedido do teste real. O texto não espera mais o reconhecimento palavra a palavra (que travava e atrasava): ele <strong>rola de forma contínua e suave</strong> num ritmo base ajustável em Ajustes, e a <strong>detecção da sua voz</strong> acelera, desacelera e para a rolagem junto com você — pausou, para; retomou, volta. O reconhecimento virou só calibração ocasional de posição: se atrasar ou falhar, a rolagem continua pelo ritmo, sem travar. Agora aparecem <strong>5–6 linhas</strong>, com a linha atual perto do topo do bloco, para enxergar o que vem depois sem adivinhar. Botão discreto no palco pausa/retoma a rolagem. Abre direto no palco, tela limpa sem medidores (diagnóstico só pelo interruptor em Ajustes), texto móvel com posição salva e gravação nos dois formatos.</p>
+  <p class="sub" style="margin-top:-8px"><strong>v3.2 — texto parado até você mandar, com Voltar ao início</strong>: no teste em paisagem o texto disparou sozinho e não havia como retornar ao começo. Agora ele abre, troca de roteiro e volta ao início <strong>parado no começo</strong>: a rolagem só anda quando você aperta <strong>Gravar</strong> ou <strong>Rolar texto</strong> (ensaio sem gravar). O botão <strong>↺ Voltar ao início</strong> fica no palco, em retrato e paisagem — zera posição, destaque e ritmo aprendido sem fechar a câmera nem apagar o roteiro; gravando, ele pede confirmação e reposiciona sem parar a gravação, e o texto espera você apertar Rolar texto ou falar depois de retomar. Toque numa palavra continua reposicionando, com alvo maior para o dedo. Mantém a v3.1 — paisagem sem zoom, rosto inteiro no quadro: no teste em horizontal o rosto ocupava a tela cortado — o stream em retrato era recortado para preencher a paisagem. Agora a câmera é pedida já na orientação do aparelho (deitado, 1280×720), o preview em paisagem mostra o quadro inteiro sem recorte e a gravação horizontal acompanha esse enquadramento, sem surpresa. Texto, gravar/parar, tempo e Pausar texto ficam visíveis e alcançáveis deitado. Mantém a v3.0: o texto rola e a voz comanda o ritmo, desenho invertido a pedido do teste real. O texto não espera mais o reconhecimento palavra a palavra (que travava e atrasava): ele <strong>rola de forma contínua e suave</strong> num ritmo base ajustável em Ajustes, e a <strong>detecção da sua voz</strong> acelera, desacelera e para a rolagem junto com você — pausou, para; retomou, volta. O reconhecimento virou só calibração ocasional de posição: se atrasar ou falhar, a rolagem continua pelo ritmo, sem travar. Agora aparecem <strong>5–6 linhas</strong>, com a linha atual perto do topo do bloco, para enxergar o que vem depois sem adivinhar. Botão discreto no palco pausa/retoma a rolagem. Abre direto no palco, tela limpa sem medidores (diagnóstico só pelo interruptor em Ajustes), texto móvel com posição salva e gravação nos dois formatos.</p>
 
   <div class="voice-banner" id="voiceBanner" hidden role="alert">
     <strong id="voiceBannerTitle">A voz não funciona aqui dentro</strong>
@@ -1115,13 +1119,16 @@ function clampWpm(wpm){
   return Math.max(SCROLL_MIN_WPM, Math.min(SCROLL_MAX_WPM, wpm));
 }
 function createScroller(baseWpm){
-  return { pos:0, baseWpm:clampWpm(baseWpm), factor:0, manualPaused:false,
+  return { pos:0, baseWpm:clampWpm(baseWpm), factor:0, manualPaused:false, armed:false,
            lastVoiceAt:0, voiceEma:0, confirmedPos:0,
            lastCalibAt:0, lastCalibPos:-1, learnedWps:0, calibrated:false };
 }
 function scrollerReset(s, pos, now){
   s.pos = Math.max(0, pos||0);
   s.factor = 0;
+  s.armed = false;       /* v3.2: reset nao dispara a rolagem */
+  s.manualPaused = false;
+  s.voiceEma = 0;
   s.confirmedPos = Math.round(s.pos);
   s.lastCalibAt = now||0;
   s.lastCalibPos = s.confirmedPos;
@@ -1131,6 +1138,16 @@ function scrollerReset(s, pos, now){
   return s;
 }
 function scrollerSetBaseWpm(s, wpm){ s.baseWpm = clampWpm(wpm); return s; }
+/* v3.2: a rolagem so anda ARMADA — Gravar arma, Rolar texto arma
+ * (ensaio), Voltar ao inicio/abrir/trocar roteiro desarma. Voz
+ * ouvindo sozinha nunca move o texto. */
+function scrollerSetArmed(s, armed){
+  s.armed = !!armed;
+  s.factor = 0;
+  s.lastVoiceAt = 0; /* espera a proxima fala, sem salto do passado */
+  if(s.armed) s.manualPaused = false;
+  return s;
+}
 function scrollerNoteVoice(s, rms, now){
   s.voiceEma = s.voiceEma ? s.voiceEma*0.7 + rms*0.3 : rms;
   if(rms >= SCROLL_VOICE_RMS) s.lastVoiceAt = now;
@@ -1144,6 +1161,7 @@ function scrollerSpeaking(s, now){
  * quem corrige é o tick, acelerando ou segurando a rolagem. Só uma
  * deriva enorme (perdeu-se de vez) reposiciona, mantendo contexto. */
 function scrollerCalibrate(s, confirmedPos, now){
+  if(!s.armed) return s; /* parado esperando: calibracao nao move */
   if(confirmedPos > s.confirmedPos) s.confirmedPos = confirmedPos;
   if(s.lastCalibPos >= 0 && s.lastCalibAt){
     var dt = now - s.lastCalibAt;
@@ -1170,7 +1188,7 @@ function scrollerTick(s, dtSec, now, total){
   if(!(dtSec > 0)) dtSec = 0;
   if(dtSec > 0.25) dtSec = 0.25; /* aba travada não dá salto */
   var target = 0;
-  if(!s.manualPaused && scrollerSpeaking(s, now)){
+  if(s.armed && !s.manualPaused && scrollerSpeaking(s, now)){
     /* Deriva só vale com calibração recente: sem reconhecimento
      * (atrasado ou falhando) a rolagem segue pelo ritmo, sem freio. */
     var drift = (s.calibrated && now - s.lastCalibAt <= 6000)
@@ -1231,7 +1249,8 @@ var els = {
   stagePrepare:$("stagePrepare"), stagePrepareBtn:$("stagePrepareBtn"),
   widthRange:$("widthRange"), widthOut:$("widthOut"),
   paceRange:$("paceRange"), paceOut:$("paceOut"),
-  scrollPauseBtn:$("scrollPauseBtn"), scrollPauseText:$("scrollPauseText")
+  scrollPauseBtn:$("scrollPauseBtn"), scrollPauseText:$("scrollPauseText"),
+  restartStageBtn:$("restartStageBtn")
 };
 
 var SAMPLE_SCRIPT =
@@ -1335,7 +1354,7 @@ function renderCompat(){
       note:(window.MediaRecorder && hasCanvasStream)
         ? "Este navegador grava em " + (mime.indexOf("mp4")>-1 ? "MP4" : "WebM") + "."
         : "Gravação não suportada neste navegador." },
-    { ok:("serviceWorker" in navigator), title:"Aplicativo instalável e offline (v3.1)",
+    { ok:("serviceWorker" in navigator), title:"Aplicativo instalável e offline (v3.2)",
       note:("serviceWorker" in navigator)
         ? (isStandaloneApp() ? "Rodando como aplicativo instalado." : "Dá para instalar pelo botão abaixo ou pelo menu do Chrome; depois da primeira visita abre offline.")
         : "Este navegador não instala aplicativo nem guarda a página offline." },
@@ -1474,6 +1493,7 @@ function buildScript(text){
   predictorReset(state.predictor, 0, Date.now());
   scrollerReset(state.scroller, 0, Date.now());
   state.builtScript = text;
+  updateScrollButtons();
 }
 function wordCenterY(el){
   var y = el.offsetHeight/2, node = el;
@@ -1523,12 +1543,38 @@ function setDisplayPos(newPos, animate){
 }
 /* Reposicionamento manual (toque, botões, roteiro novo): confirmação e
  * destaque voltam a coincidir e o ritmo é reaprendido do zero. */
-function setPos(newPos, animate){
+function setPos(newPos, animate, keepArmed){
   var p = Math.max(0, Math.min(state.wordEls.length, newPos));
+  var wasArmed = state.scroller.armed;
   state.confirmedPos = p;
   predictorReset(state.predictor, p, Date.now());
   scrollerReset(state.scroller, p, Date.now());
+  /* Toque numa palavra gravando/rolando: continua rolando dali.
+   * Voltar ao inicio passa keepArmed=false e espera o comando. */
+  if(keepArmed !== false && wasArmed) scrollerSetArmed(state.scroller, true);
   setDisplayPos(p, animate);
+  updateScrollButtons();
+}
+function updateScrollButtons(){
+  if(!els.scrollPauseBtn) return;
+  var s = state.scroller;
+  var label = !s.armed ? "Rolar texto" : s.manualPaused ? "Retomar texto" : "Pausar texto";
+  els.scrollPauseText.textContent = label;
+  els.scrollPauseBtn.setAttribute("aria-pressed", s.armed && s.manualPaused ? "true" : "false");
+  els.scrollPauseBtn.setAttribute("aria-label",
+    label === "Rolar texto" ? "Rolar o texto seguindo a sua voz" :
+    label === "Retomar texto" ? "Retomar a rolagem do texto" : "Pausar a rolagem do texto");
+}
+/* v3.2: voltar ao comeco sem fechar camera nem apagar roteiro.
+ * Gravando: confirma e so reposiciona o texto — a gravacao NAO para;
+ * o texto fica parado no inicio ate Rolar texto (ou parar e gravar). */
+function backToStart(){
+  if(state.recording &&
+     !window.confirm("Voltar ao início do texto? A gravação continua, sem parar."))
+    return;
+  els.lastHeard.textContent = "";
+  state.lastFinalText = "";
+  setPos(0, true, false);
 }
 /* v3.0: rolagem contínua comandada pela voz. A cada quadro curto, o
  * rolador avança conforme a atividade do microfone (falando rola,
@@ -2053,6 +2099,8 @@ function startListening(){
   }
   state.wantListen = true;
   state.lastError = null;
+  scrollerSetArmed(state.scroller, true); /* teste de voz e comando explicito */
+  updateScrollButtons();
   startScroller();
   launchRecognition();
   setVoiceStatus("listening", "Voz do Chrome (teste): " + (state.heardAny ? "ouvindo e reconhecendo" : "ouvindo… fale no seu ritmo"));
@@ -2074,6 +2122,7 @@ function handleTranscript(transcript, isFinal){
   els.lastHeard.textContent = "\u201c" + transcript + "\u201d";
   if(state.pos < state.wordEls.length)
     setVoiceStatus("listening", (state.engine==="vosk" ? "Voz no aparelho (Vosk): " : "Voz do Chrome (teste): ") + "ouvindo e reconhecendo");
+  if(!state.scroller.armed) return; /* v3.2: parado esperando comando */
   var recognized = transcript.split(/\s+/).map(normalizeWord).filter(Boolean);
   var heard = recognized.filter(function(w){ return w!=="unk"; });
   if(heard.length) state.lastHeardWord = heard[heard.length-1];
@@ -2697,6 +2746,9 @@ function startRecording(){
   state.lastDrawAt = 0;
   drawFrame(); // primeiro quadro antes de gravar
   state.recording = true;
+  scrollerSetArmed(state.scroller, true); /* v3.2: Gravar arma a rolagem */
+  updateScrollButtons();
+  startScroller();
   els.stage.classList.add("recording");
   els.scriptInvite.hidden = true;
   state.drawRaf = requestAnimationFrame(drawFrame);
@@ -2727,6 +2779,8 @@ function stopRecording(discard){
   cancelCountdown();
   if(!state.recording) return;
   state.recording = false;
+  scrollerSetArmed(state.scroller, false); /* parou: texto nao dispara */
+  updateScrollButtons();
   els.stage.classList.remove("recording");
   cancelAnimationFrame(state.drawRaf);
   clearInterval(state.timerInt);
@@ -2784,15 +2838,12 @@ function finishRecording(){
  * (endPrompterPointer), distinguido do gesto de arrastar. */
 els.prevWordBtn.addEventListener("click", function(){ setPos(state.pos-1, true); });
 els.nextWordBtn.addEventListener("click", function(){ setPos(state.pos+1, true); });
-els.restartBtn.addEventListener("click", function(){
-  els.lastHeard.textContent = "";
-  state.lastFinalText = "";
-  setPos(0, true);
-});
+els.restartBtn.addEventListener("click", backToStart);
+els.restartStageBtn.addEventListener("click", backToStart);
 els.voiceBtn.addEventListener("click", function(){
   if(state.wantListen){ stopListening(); stopVoskAudio(); }
   else if(state.voiceTest) startListening();
-  else startVoskListening();
+  else { scrollerSetArmed(state.scroller, true); updateScrollButtons(); startVoskListening(); }
 });
 els.voskBtn.addEventListener("click", function(){ ensureVoskModel(true); });
 els.guideBtn.addEventListener("click", function(){
@@ -2801,11 +2852,19 @@ els.guideBtn.addEventListener("click", function(){
   layoutGuide();
 });
 els.scrollPauseBtn.addEventListener("click", function(){
-  var paused = !state.scroller.manualPaused;
-  scrollerSetManualPaused(state.scroller, paused);
-  els.scrollPauseBtn.setAttribute("aria-pressed", paused ? "true" : "false");
-  els.scrollPauseBtn.setAttribute("aria-label", paused ? "Retomar a rolagem do texto" : "Pausar a rolagem do texto");
-  els.scrollPauseText.textContent = paused ? "Retomar texto" : "Pausar texto";
+  var s = state.scroller;
+  if(!s.armed){
+    /* Rolar texto: ensaio sem gravar, comando explicito dele. */
+    scrollerSetArmed(s, true);
+    startScroller();
+    if(!state.wantListen){
+      if(state.voiceTest) startListening();
+      else if(state.stream) startVoskListening();
+    }
+  } else {
+    scrollerSetManualPaused(s, !s.manualPaused);
+  }
+  updateScrollButtons();
 });
 els.recordBtn.addEventListener("click", onRecordPressed);
 els.backBtn.addEventListener("click", leaveStage);
@@ -2819,7 +2878,7 @@ els.scriptInviteBtn.addEventListener("click", function(){ openPanel(); });
 els.againBtn.addEventListener("click", function(){
   els.results.hidden = true;
   [els.playerH, els.playerV].forEach(function(p){ p.pause(); });
-  setPos(0, false);
+  setPos(0, false, false);
 });
 els.editAgainBtn.addEventListener("click", leaveStage);
 els.preview.addEventListener("loadedmetadata", layoutGuide);

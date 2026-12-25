@@ -15,15 +15,16 @@ assert(start > -1 && end > start, "marcadores da lógica não encontrados");
 const logic = html.slice(start, end);
 const { createScroller, scrollerReset, scrollerSetBaseWpm, scrollerNoteVoice,
         scrollerSpeaking, scrollerCalibrate, scrollerTick,
-        scrollerSetManualPaused, SCROLL_DEFAULT_WPM } =
-  new Function(logic + "; return { createScroller, scrollerReset, scrollerSetBaseWpm, scrollerNoteVoice, scrollerSpeaking, scrollerCalibrate, scrollerTick, scrollerSetManualPaused, SCROLL_DEFAULT_WPM };")();
+        scrollerSetManualPaused, scrollerSetArmed, SCROLL_DEFAULT_WPM } =
+  new Function(logic + "; return { createScroller, scrollerReset, scrollerSetBaseWpm, scrollerNoteVoice, scrollerSpeaking, scrollerCalibrate, scrollerTick, scrollerSetManualPaused, scrollerSetArmed, SCROLL_DEFAULT_WPM };")();
 
 let passed = 0;
 function check(name, fn) { fn(); passed++; console.log("ok -", name); }
 
 /* Simula segundos de uso: voz ligada/desligada por trechos,
  * tick de 50 ms como no palco. */
-function simulate(scroller, seconds, speaking, total, startNow) {
+function simulate(scroller, seconds, speaking, total, startNow, arm) {
+  if (arm !== false && !scroller.armed) scrollerSetArmed(scroller, true);
   let now = startNow || 100000;
   const steps = Math.round(seconds / 0.05);
   for (let i = 0; i < steps; i++) {
@@ -106,10 +107,12 @@ check("calibração diz que rolou à frente: segura a rolagem", () => {
 check("deriva enorme reposiciona mantendo contexto", () => {
   const s = createScroller(135);
   scrollerReset(s, 0, 100000);
+  scrollerSetArmed(s, true);
   scrollerCalibrate(s, 40, 101000);
   assert.strictEqual(s.pos, 34, "volta a enxergar onde a fala está");
   const s2 = createScroller(135);
   scrollerReset(s2, 0, 100000);
+  scrollerSetArmed(s2, true);
   s2.pos = 50; /* rolou pelo ritmo sem calibração */
   scrollerCalibrate(s2, 10, 101000);
   assert.strictEqual(s2.pos, 14, "rolou longe demais: retorna perto da fala");
@@ -159,7 +162,46 @@ check("mais linhas visíveis e linha atual perto do topo (v3.0)", () => {
   assert.ok(html.includes("els.prompter.clientHeight * 0.30"), "linha atual perto do topo");
   assert.ok(html.includes('id="scrollPauseBtn"'), "botão discreto de pausar a rolagem");
   assert.ok(html.includes('id="paceRange"'), "ritmo base ajustável nos Ajustes");
-  assert.ok(html.includes("v3.1 — paisagem sem zoom, rosto inteiro no quadro"), "marcador v3.1");
+  assert.ok(html.includes("v3.2 — texto parado até você mandar, com Voltar ao início"), "marcador v3.2");
+});
+
+check("v3.2: abertura/reset nao rola sozinho, mesmo falando", () => {
+  const s = createScroller(135);
+  scrollerReset(s, 0, 100000);
+  assert.strictEqual(s.armed, false, "reset desarma");
+  simulate(s, 5, true, 300, 100000, false);
+  assert.strictEqual(s.pos, 0, "voz ouvindo sem comando nao move");
+  scrollerCalibrate(s, 40, 106000);
+  assert.strictEqual(s.pos, 0, "calibracao desarmada nao teleporta");
+});
+
+check("v3.2: Gravar/Rolar arma; voltar ao inicio zera tudo e para", () => {
+  const s = createScroller(135);
+  scrollerReset(s, 0, 100000);
+  scrollerSetArmed(s, true); /* Gravar ou Rolar texto */
+  let now = simulate(s, 4, true, 300, 100000);
+  scrollerCalibrate(s, Math.round(s.pos) + 2, now);
+  assert.ok(s.pos > 5, "armado rola com a voz");
+  scrollerReset(s, 0, now); /* Voltar ao inicio */
+  assert.strictEqual(s.pos, 0);
+  assert.strictEqual(s.confirmedPos, 0);
+  assert.strictEqual(s.learnedWps, 0, "ritmo aprendido zerado");
+  assert.strictEqual(s.calibrated, false);
+  assert.strictEqual(s.armed, false, "espera o proximo comando");
+  simulate(s, 3, true, 300, now, false);
+  assert.strictEqual(s.pos, 0, "nao dispara depois de voltar");
+  scrollerSetArmed(s, true);
+  simulate(s, 3, true, 300, now + 3000);
+  assert.ok(s.pos > 3, "Rolar texto retoma do inicio");
+});
+
+check("v3.2: botao Voltar ao inicio no palco e gravar arma a rolagem", () => {
+  assert.ok(html.includes('id="restartStageBtn"'), "botao no palco");
+  assert.ok(html.includes("↺ Voltar ao início"), "rotulo claro");
+  assert.ok(html.includes("function backToStart()"), "acao unica");
+  assert.ok(html.includes("A gravação continua, sem parar"), "gravando confirma sem parar");
+  assert.ok(html.includes("scrollerSetArmed(state.scroller, true); /* v3.2: Gravar arma"), "gravar arma");
+  assert.ok(html.includes('label = !s.armed ? "Rolar texto"'), "ensaio explicito");
 });
 
 console.log("\n" + passed + " testes verdes");
